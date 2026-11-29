@@ -1,7 +1,7 @@
 {
   "name": "parity-synergy",
   "version": "0.1.0",
-  "license": "UNLENSED",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "bin": {
