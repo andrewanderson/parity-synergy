@@ -299,9 +299,87 @@ function rowToEntry(row: Record<string, unknown>): HistoryEntry {
 }
 
 /**
- * A digest of a roster's player ids, so two reports can tell whether the
+ * A digest of a roster's people, so two reports can tell whether the
  * roster changed between them without storing the roster itself.
+ *
+ * It is built from the roster the API reports, not from the players the
+ * store happens to cover: a player who gains store history between two
+ * reports is not a roster move. The `names:` prefix versions the format,
+ * so a stored digest in the old store-ids format is recognisable; the
+ * players table bridges the two formats, because those ids name the same
+ * people the names name.
  */
-export function rosterSignature(playerIds: number[]): string {
-  return [...playerIds].sort((a, b) => a - b).join(",");
+export function rosterSignature(identifiers: string[]): string {
+  return `names:${[...identifiers].sort().join(",")}`;
+}
+
+/**
+ * The people a stored signature describes: each person's identity key,
+ * and their display name when the store knows one.
+ */
+export type SignaturePlayer = { key: string; name: string | undefined };
+
+/** Whether the store has the players table the signature decode reads. */
+function playersTableExists(db: Db): boolean {
+  const row = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='players'")
+    .get();
+  return row !== undefined;
+}
+
+/**
+ * The roster a stored signature describes.
+ *
+ * The current format holds the players' identity keys directly. The old
+ * store-ids format held the player ids the store knew at the time; the
+ * players table resolves those to the same people, so the two formats
+ * meet in one currency and a report that straddles the format change can
+ * still tell whether the roster moved. A key with no player row keeps
+ * its identity key and shows it as its name, so nobody is dropped.
+ */
+export function rosterFromSignature(db: Db, signature: string): SignaturePlayer[] {
+  const hasPlayers = playersTableExists(db);
+  if (signature.startsWith("names:")) {
+    const keys = signature.slice(6).split(",");
+    if (!hasPlayers) return keys.map((key) => ({ key, name: undefined }));
+    const marks = keys.map(() => "?").join(",");
+    const rows = db
+      .prepare(`SELECT name_key, name FROM players WHERE name_key IN (${marks})`)
+      .all(...keys) as { name_key: string; name: string }[];
+    const names = new Map(rows.map((row) => [row.name_key, row.name]));
+    return keys.map((key) => ({ key, name: names.get(key) }));
+  }
+  const ids = signature.split(",").map(Number).filter(Number.isInteger);
+  if (ids.length === 0) return [];
+  if (!hasPlayers) return ids.map((id) => ({ key: `id:${id}`, name: undefined }));
+  const marks = ids.map(() => "?").join(",");
+  const rows = db
+    .prepare(`SELECT player_id, name, name_key FROM players WHERE player_id IN (${marks})`)
+    .all(...ids) as { player_id: number; name: string; name_key: string }[];
+  const byId = new Map(rows.map((row) => [row.player_id, row]));
+  return ids.map((id) => {
+    const row = byId.get(id);
+    return row === undefined
+      ? { key: `id:${id}`, name: undefined }
+      : { key: row.name_key, name: row.name };
+  });
+}
+
+/**
+ * Whether two roster signatures describe different rosters.
+ *
+ * Both signatures are decoded to people through `rosterFromSignature`
+ * first, so the current names format and the old store-ids format can be
+ * compared: the players table resolves the old ids to the same people
+ * the names name, which is what lets a report that straddles the format
+ * change still report a trade in that window.
+ */
+export function rostersDiffer(db: Db, current: string, stored: string): boolean {
+  const currentKeys = new Set(rosterFromSignature(db, current).map((player) => player.key));
+  const storedKeys = new Set(rosterFromSignature(db, stored).map((player) => player.key));
+  if (currentKeys.size !== storedKeys.size) return true;
+  for (const key of currentKeys) {
+    if (!storedKeys.has(key)) return true;
+  }
+  return false;
 }

@@ -3,6 +3,8 @@ export type PairFacts = {
   playerId: number;
   teammateId: number;
   sharedPointCount: number;
+  /** Distinct games the pair shared a line in. */
+  sharedGameCount: number;
   /** Whole salary earned by `playerId` across the shared points. */
   playerSalaryTotal: number;
   /** Whole salary earned by `teammateId` across the shared points. */
@@ -35,10 +37,21 @@ export type TeamRating = {
   contributingPlayers: number;
   /** Total shared points across all the team's pairs. */
   sharedPointCount: number;
+  /**
+   * The fraction of the team's shared points that sits on pairs with
+   * fewer than `THIN_PAIR_GAMES` shared games.
+   */
+  thinWeightShare: number;
 };
 
 /** Minimum shared points for a pair to count. */
 export const RATING_MIN_SHARED_POINTS = 5;
+
+/** Shared points below which a team rating is called thin. */
+export const THIN_RATING_SHARED_POINTS = 2000;
+
+/** Shared games below which a pair's weight is called thin. */
+export const THIN_PAIR_GAMES = 5;
 
 /** The shrinkage constant: precision weight is n / (n + 8). */
 export const RATING_SHRINKAGE_K = 8;
@@ -137,6 +150,7 @@ export function teamRating(
       playerId: p.teammateId,
       teammateId: p.playerId,
       sharedPointCount: p.sharedPointCount,
+      sharedGameCount: p.sharedGameCount,
       playerSalaryTotal: p.teammateSalaryTotal,
       teammateSalaryTotal: p.playerSalaryTotal,
     },
@@ -144,13 +158,24 @@ export function teamRating(
   const ratings = playerIds
     .map((id) => playerRating(id, directed, baselines))
     .filter((r): r is PlayerRating => r !== undefined);
+  const sharedPointCount = qualifying.reduce((sum, p) => sum + p.sharedPointCount, 0);
+  // The weight a pairing carries is its points, so the share of the
+  // team's evidence that rests on pairings with little game history is
+  // those pairings' points over the team's total.
+  const thinWeightShare =
+    sharedPointCount === 0
+      ? 0
+      : qualifying
+          .filter((p) => p.sharedGameCount < THIN_PAIR_GAMES)
+          .reduce((sum, p) => sum + p.sharedPointCount, 0) / sharedPointCount;
   if (ratings.length === 0) {
     return {
       rating: 0,
       playerRatings: [],
       pairCount: qualifying.length,
       contributingPlayers: 0,
-      sharedPointCount: qualifying.reduce((sum, p) => sum + p.sharedPointCount, 0),
+      sharedPointCount,
+      thinWeightShare,
     };
   }
   return {
@@ -158,6 +183,7 @@ export function teamRating(
     playerRatings: ratings,
     pairCount: qualifying.length,
     contributingPlayers: new Set(ratings.map((r) => r.playerId)).size,
-    sharedPointCount: qualifying.reduce((sum, p) => sum + p.sharedPointCount, 0),
+    sharedPointCount,
+    thinWeightShare,
   };
 }

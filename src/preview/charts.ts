@@ -22,21 +22,22 @@ export type Palette = "suppression" | "synergy";
 const NEUTRAL = "#e8e8e6";
 
 /**
- * The positive end of each palette: positive synergy, positive suppression.
+ * The positive end of each palette: positive synergy, positive matchups.
  *
- * Synergy reads green when it is positive and red when it is negative,
- * the way a score does. The suppression palette is its own thing and is
- * not tuned against these.
+ * Both measures now share one language: green means the people earned
+ * more than their usual, red means less. The old suppression palette
+ * kept its own colours, and the map read as if green meant something
+ * good when it meant the opposite.
  */
 const POSITIVE: Record<Palette, string> = {
   synergy: "#2f7d32",
-  suppression: "#7a2e8f",
+  suppression: "#4f9455",
 };
 
-/** The negative end of each palette: negative synergy, negative suppression. */
+/** The negative end of each palette: negative synergy, negative matchups. */
 const NEGATIVE: Record<Palette, string> = {
   synergy: "#b3261e",
-  suppression: "#1c7a5e",
+  suppression: "#c0564e",
 };
 
 /** Parse a `#rrggbb` colour into its channels. */
@@ -121,21 +122,30 @@ export type HeatmapCell = {
   rowLabel: string;
   columnLabel: string;
   value: number;
-  /** How many player pairs back the cell. */
-  pairCount: number;
+  /** How many appearance points back the cell's weighted mean. */
+  pointsCount: number;
 };
 
-/** Render the heatmap as an SVG string. */
+/**
+ * Render the head-to-head matrix as an SVG string.
+ *
+ * The cells speak the matchup, so the chart teaches its own reading:
+ * column headers carry the word "vs", row labels carry the subject, and
+ * every cell completes the sentence "A's players vs B's = +150". Values
+ * are rounded to whole numbers, and the pair count is demoted to a small
+ * second line. No title and no legend of its own: the section heading
+ * and legend already say those.
+ */
 export function heatmapSvg(
   cells: HeatmapCell[],
-  options: { max: number; title: string },
+  options: { max: number },
 ): string {
   const rows = [...new Set(cells.map((c) => c.rowLabel))];
   const columns = [...new Set(cells.map((c) => c.columnLabel))];
   const cellWidth = 96;
   const cellHeight = 62;
-  const left = 132;
-  const top = 96;
+  const left = 150;
+  const top = 48;
   const width = left + columns.length * cellWidth + 24;
   const height = top + rows.length * cellHeight + 40;
 
@@ -144,20 +154,19 @@ export function heatmapSvg(
   // SVG namespace by the parser, and the page must contain no http
   // reference at all.
   parts.push(`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">`);
-  parts.push(`<text x="16" y="30" font-size="17" font-weight="600">${escapeXml(options.title)}</text>`);
   parts.push(
-    `<text x="16" y="52" font-size="12" fill="#555">suppression, salary per weighted point. Negative means the player on the row has earned less against the player on the column than against a typical opponent.</text>`,
+    `<text x="${left - 12}" y="${top - 10}" font-size="11" text-anchor="end" fill="#999">vs \u2192</text>`,
   );
 
   for (const [index, column] of columns.entries()) {
     parts.push(
-      `<text x="${left + index * cellWidth + cellWidth / 2}" y="${top - 10}" font-size="12" text-anchor="middle">${escapeXml(column)}</text>`,
+      `<text x="${left + index * cellWidth + cellWidth / 2}" y="${top - 10}" font-size="12" text-anchor="middle" fill="#777">vs ${escapeXml(column)}</text>`,
     );
   }
 
   for (const [rowIndex, row] of rows.entries()) {
     parts.push(
-      `<text x="${left - 12}" y="${top + rowIndex * cellHeight + cellHeight / 2 + 4}" font-size="12" text-anchor="end">${escapeXml(row)}</text>`,
+      `<text x="${left - 12}" y="${top + rowIndex * cellHeight + cellHeight / 2 + 4}" font-size="12" text-anchor="end" fill="#333">${escapeXml(row)}'s players</text>`,
     );
   }
 
@@ -167,16 +176,26 @@ export function heatmapSvg(
     if (rowIndex < 0 || columnIndex < 0) continue;
     const x = left + columnIndex * cellWidth;
     const y = top + rowIndex * cellHeight;
+    if (cell.rowLabel === cell.columnLabel) {
+      parts.push(
+        `<rect x="${x}" y="${y}" width="${cellWidth}" height="${cellHeight}" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/>`,
+      );
+      parts.push(
+        `<text x="${x + cellWidth / 2}" y="${y + cellHeight / 2 + 5}" font-size="14" text-anchor="middle" fill="#aaaaaa">\u2014</text>`,
+      );
+      continue;
+    }
     const fill = divergingColor(cell.value, options.max, "suppression");
     const text = readableTextColour(fill);
+    const signed = `${cell.value > 0 ? "+" : ""}${Math.round(cell.value)}`;
     parts.push(
       `<rect x="${x}" y="${y}" width="${cellWidth}" height="${cellHeight}" fill="${fill}" stroke="#ffffff" stroke-width="1"/>`,
     );
     parts.push(
-      `<text x="${x + cellWidth / 2}" y="${y + cellHeight / 2 - 2}" font-size="14" text-anchor="middle" fill="${text}">${escapeXml(formatNumber(cell.value))}</text>`,
+      `<text x="${x + cellWidth / 2}" y="${y + cellHeight / 2 - 2}" font-size="14" text-anchor="middle" fill="${text}">${signed}</text>`,
     );
     parts.push(
-      `<text x="${x + cellWidth / 2}" y="${y + cellHeight / 2 + 14}" font-size="10" text-anchor="middle" fill="${text}" opacity="0.85">${cell.pairCount} pairs</text>`,
+      `<text x="${x + cellWidth / 2}" y="${y + cellHeight / 2 + 14}" font-size="10" text-anchor="middle" fill="${text}" opacity="0.6">${cell.pointsCount} points</text>`,
     );
   }
 

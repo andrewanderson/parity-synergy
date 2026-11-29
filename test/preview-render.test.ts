@@ -3,6 +3,7 @@ import { renderPage, type PageData } from "../src/preview/render.js";
 
 const data: PageData = {
   leagueId: 25,
+  week: 3,
   teams: [
     {
       team: {
@@ -16,6 +17,7 @@ const data: PageData = {
           pairCount: 24,
           contributingPlayers: 9,
           sharedPointCount: 1504,
+          thinWeightShare: 0.3,
         },
         sharedGames: 88,
         changeSinceLastGame: 3.1,
@@ -32,7 +34,7 @@ const data: PageData = {
       topEarners: [{ name: "Kyle Hunter", salaryPerPoint: 5802 }],
     },
   ],
-  heatmap: [{ rowLabel: "A", columnLabel: "B", value: 120, pairCount: 22 }],
+  heatmap: [{ rowLabel: "A", columnLabel: "B", value: 120, pointsCount: 2200 }],
   heatmapMax: 150,
   method: {
     gamesInStore: 154,
@@ -46,6 +48,16 @@ const data: PageData = {
 };
 
 describe("renderPage", () => {
+  it("titles the report as pre-game analysis for its league and week", () => {
+    const html = renderPage(data);
+    expect(html).toContain("Parity synergy pre-game analysis: league 25, week 3");
+  });
+
+  it("prints the week it is given, which is the one about to happen", () => {
+    const html = renderPage({ ...data, week: 1 });
+    expect(html).toContain("league 25, week 1");
+  });
+
   it("includes every section", () => {
     const html = renderPage(data);
     expect(html).toContain("Set Phasers to Huck (Nick)");
@@ -64,10 +76,93 @@ describe("renderPage", () => {
 
   it("makes no network requests and loads no external resources", () => {
     const html = renderPage(data);
-    expect(html).not.toMatch(/<script/i);
+    // The tab switcher is an inline script, but it loads nothing: no
+    // external script file, no stylesheet import, no network request.
+    expect(html).not.toMatch(/<script[^>]+src/i);
     expect(html).not.toMatch(/<link[^>]+href/i);
     expect(html).not.toMatch(/https?:\/\//);
     expect(html).not.toMatch(/@import/i);
+  });
+
+  it("labels the tabs Overview and one tab per team's captain", () => {
+    const html = renderPage(data);
+    const bar = /<nav class="tabbar">([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
+    expect(bar).toContain("Overview");
+    expect(bar).toContain(">Nick<");
+  });
+
+  it("falls back to the full team name when two teams share a captain", () => {
+    const html = renderPage({
+      ...data,
+      teams: [
+        data.teams[0],
+        {
+          ...data.teams[0],
+          team: { ...data.teams[0].team, name: "Second Roster (Nick)" },
+        },
+      ],
+    });
+    const bar = /<nav class="tabbar">([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "";
+    expect(bar).toContain(">Overview<");
+    // Two Nicks would collapse into one ambiguous tab, so both tabs
+    // carry the full team name instead.
+    expect(bar).not.toContain(">Nick<");
+    expect(bar).toContain(">Set Phasers to Huck (Nick)<");
+    expect(bar).toContain(">Second Roster (Nick)<");
+  });
+
+  it("shows the overview panel and hides the team panels", () => {
+    const html = renderPage(data);
+    const overview = /<section class="panel" id="panel-overview"[^>]*>/.exec(html);
+    expect(overview).not.toBeNull();
+    expect(overview![0]).not.toContain("hidden");
+    const team = /<section class="panel" id="panel-nick" hidden>/.exec(html);
+    expect(team).not.toBeNull();
+  });
+
+  it("keeps each team's card and chemistry inside that team's panel", () => {
+    const html = renderPage(data);
+    const panel = /<section class="panel" id="panel-nick" hidden>([\s\S]*?)<\/section>/.exec(
+      html,
+    )?.[1];
+    expect(panel).toBeDefined();
+    expect(panel).toContain("Set Phasers to Huck (Nick)");
+    // The chemistry charts moved out of a shared section and into the
+    // team's own tab, beside the card they belong to.
+    expect(panel).toContain("Bryan Mendez");
+    expect(panel).toContain("excess per shared point with each teammate");
+  });
+
+  it("keeps the teams grid, the map, and the method in the overview panel", () => {
+    const html = renderPage(data);
+    const panel = /<section class="panel" id="panel-overview"[^>]*>([\s\S]*?)<\/section>/.exec(
+      html,
+    )?.[1];
+    expect(panel).toContain("The teams");
+    expect(panel).toContain("Head-to-head matchups");
+    expect(panel).toContain("How this was made");
+  });
+
+  it("teaches the head-to-head reading without the lede", () => {
+    const html = renderPage(data);
+    // The legend carries the two swatches, and a worked example walks
+    // one row left to right, so the chart explains itself.
+    expect(html).toContain("earn more than usual");
+    expect(html).toContain("earn less than usual");
+    expect(html).toMatch(/Read one row left to right/);
+    expect(html).toContain("A's players vs B's: +120");
+  });
+
+  it("switches panels with an inline script and reads the hash for deep links", () => {
+    const html = renderPage(data);
+    expect(html).toMatch(/<script>\s*\(\s*function/);
+    expect(html).toMatch(/location\.hash/);
+  });
+
+  it("shows every panel when printing, with the tab bar hidden", () => {
+    const html = renderPage(data);
+    expect(html).toMatch(/@media print[^}]*\{[\s\S]*\.panel \{ display: block/);
+    expect(html).toMatch(/@media print[^}]*\{[\s\S]*\.tabbar \{ display: none/);
   });
 
   it("shows the pair's combined excess in the pairing box", () => {
@@ -162,6 +257,48 @@ describe("renderPage", () => {
     expect(html).toContain("roster changed");
   });
 
+  it("lists the trades on the team tab, not on the overview card", () => {
+    const html = renderPage({
+      ...data,
+      teams: [
+        {
+          ...data.teams[0],
+          team: {
+            ...data.teams[0].team,
+            moves: { joined: ["Nicole Rideout"], left: ["Kyle Hunter", "Eric Moore"] },
+          },
+        },
+      ],
+    });
+    const overview = /<section class="panel" id="panel-overview"[^>]*>[\s\S]*?<\/section>/.exec(
+      html,
+    )?.[0];
+    // The overview card keeps the roster-changed sentence beside the
+    // number, but the list of people is the team tab's business.
+    expect(overview).not.toContain('class="trades"');
+    const panel = /<section class="panel" id="panel-nick" hidden>[\s\S]*?<\/section>/.exec(html)?.[0];
+    expect(panel).toContain("Trades since the last report");
+    expect(panel).toMatch(/in: Nicole Rideout/);
+    expect(panel).toMatch(/out: Kyle Hunter/);
+    expect(panel).toMatch(/out: Eric Moore/);
+    // The direction is on the chip, so the list reads without a legend.
+    expect(panel).toContain('class="chip joined"');
+    expect(panel).toContain('class="chip left"');
+  });
+
+  it("stays quiet about trades when nobody moved", () => {
+    const html = renderPage({
+      ...data,
+      teams: [
+        {
+          ...data.teams[0],
+          team: { ...data.teams[0].team, moves: { joined: [], left: [] } },
+        },
+      ],
+    });
+    expect(html).not.toContain("Trades since the last report");
+  });
+
   it("shows no rating for a roster with no shared history", () => {
     const html = renderPage({
       ...data,
@@ -176,6 +313,7 @@ describe("renderPage", () => {
               pairCount: 0,
               contributingPlayers: 0,
               sharedPointCount: 0,
+              thinWeightShare: 0,
             },
             changeSinceLastGame: undefined,
           },
@@ -187,7 +325,7 @@ describe("renderPage", () => {
     expect(html).not.toContain("+0");
   });
 
-  it("says a thin rating rests on little history", () => {
+  it("says a thin rating rests on little history, by shared points", () => {
     const html = renderPage({
       ...data,
       teams: [
@@ -195,12 +333,33 @@ describe("renderPage", () => {
           ...data.teams[0],
           team: {
             ...data.teams[0].team,
-            rating: { ...data.teams[0].team.rating, pairCount: 5, contributingPlayers: 5 },
+            rating: {
+              ...data.teams[0].team.rating,
+              pairCount: 5,
+              sharedPointCount: 1000,
+              thinWeightShare: 0.4,
+            },
           },
         },
       ],
     });
-    expect(html).toMatch(/Only 5 pairings/);
+    expect(html).toMatch(/Small sample: 1000 points, 40% on <5-game pairings/);
+  });
+
+  it("stays quiet about thinness once the shared points clear the floor", () => {
+    const html = renderPage({
+      ...data,
+      teams: [
+        {
+          ...data.teams[0],
+          team: {
+            ...data.teams[0].team,
+            rating: { ...data.teams[0].team.rating, sharedPointCount: 2500, thinWeightShare: 0.1 },
+          },
+        },
+      ],
+    });
+    expect(html).not.toMatch(/Small sample: \d+ points/);
   });
 
   it("does not call the rating a percentile", () => {
@@ -219,25 +378,23 @@ describe("renderPage", () => {
         },
       ],
     });
-    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("B <script>");
     expect(html).toContain("&amp;");
   });
 
-  it("depends on no interaction, so a screenshot carries everything", () => {
+  it("carries no hover-only or collapsed content", () => {
     const html = renderPage(data);
-    expect(html).not.toMatch(/onmouseover|onclick|onmouseenter/i);
+    expect(html).not.toMatch(/onmouseover|onmouseenter/i);
     expect(html).not.toMatch(/<title>/i);
     expect(html).not.toMatch(/aria-describedby/i);
-    // No collapsed content: a screenshot must carry every value, so
-    // nothing may be hidden behind a click.
     expect(html).not.toMatch(/<details/i);
     expect(html).not.toMatch(/<summary/i);
   });
 
   it("gives each measure its own legend with its unit", () => {
     const html = renderPage(data);
-    expect(html.toLowerCase()).toContain("suppression");
-    expect(html.toLowerCase()).toContain("synergy");
+    expect(html).toContain("salary excess per shared point");
+    expect(html).toContain("earn per point");
   });
 
   it("says in the legend what green and red mean", () => {
@@ -254,18 +411,40 @@ describe("renderPage", () => {
     );
   });
 
-  it("names the per-player section for what it shows", () => {
+  it("names the per-player charts for what they show", () => {
     const html = renderPage(data);
-    expect(html).toContain("Roster synergy ratings");
+    expect(html).toContain("Each player's excess with each teammate");
     expect(html).not.toContain("How each roster has played");
   });
 
-  it("gives the lede a wider measure and balances its lines", () => {
+  it("gives the lede a wider measure and wraps it naturally", () => {
     const html = renderPage(data);
-    // A lede that nearly fits must not wrap, and one that does must not
-    // end on a stub line.
+    // A lede that nearly fits must not end on a stub line, and the
+    // balance that forced one is gone: sentence-per-paragraph wraps
+    // naturally at every width.
     expect(html).toMatch(/\.lede \{[^}]*max-width: 900px[^}]*\}/);
-    expect(html).toMatch(/\.lede \{[^}]*text-wrap: balance[^}]*\}/);
+    expect(html).not.toMatch(/text-wrap/);
+  });
+
+  it("breaks the header lede at the sentence boundary", () => {
+    const html = renderPage(data);
+    const head = html.slice(html.indexOf("<header>"), html.indexOf("</header>"));
+    expect(head).toMatch(
+      /<p class="lede muted">A synergy rating for each roster[^<]*rosters\.<\/p>/,
+    );
+    expect(head).toMatch(
+      /<p class="lede muted">This is a live report[^<]*change\.<\/p>/,
+    );
+  });
+
+  it("breaks the map lede at the sentence boundary", () => {
+    const html = renderPage(data);
+    expect(html).toMatch(
+      /<p class="lede muted">Each row: how that team's players earn per point against each opponent[^<]*usual\.<\/p>/,
+    );
+    expect(html).toMatch(
+      /<p class="lede muted">Read a row left to right[^<]*behind it\.<\/p>/,
+    );
   });
 
   it("does not claim a player is new to the league", () => {

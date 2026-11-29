@@ -8,6 +8,10 @@ import {
   signColour,
   signedMoney,
 } from "./charts.js";
+import {
+  THIN_PAIR_GAMES,
+  THIN_RATING_SHARED_POINTS,
+} from "./rating.js";
 import type { ResolvedTeam } from "./rosters.js";
 import type { RatingStats } from "./stats.js";
 
@@ -29,9 +33,11 @@ export type TeamSection = {
 /** The whole page. */
 export type PageData = {
   leagueId: number;
+  /** The highest week in the store, 0 when no games have been played. */
+  week: number;
   teams: TeamSection[];
   /** The 8x8 heatmap cells, row-major. */
-  heatmap: { rowLabel: string; columnLabel: string; value: number; pairCount: number }[];
+  heatmap: { rowLabel: string; columnLabel: string; value: number; pointsCount: number }[];
   /** The maximum absolute cell value, for the colour scale. */
   heatmapMax: number;
   /** The method section's numbers, measured from the store. */
@@ -65,11 +71,11 @@ p { margin: 8px 0; }
 .small { font-size: 13px; }
 .tabular { font-variant-numeric: tabular-nums; }
 .wrap { max-width: 1180px; margin: 0 auto; }
-/* The lede is the section's opening paragraph. It is given a wider
-   measure than a body paragraph, so that a paragraph which nearly fits
-   does not wrap, and its lines are balanced, so that the ones which
-   must wrap do not end on a stub. */
-.lede { max-width: 900px; text-wrap: balance; }
+/* The lede is the section's opening paragraph, given a wider measure than
+   a body paragraph. Sentences sit in their own paragraphs, so each one
+   wraps naturally instead of a forced balance dragging the break into
+   the middle of a phrase. */
+.lede { max-width: 900px; }
 .cards {
   display: grid;
   grid-template-columns: 1fr;
@@ -104,6 +110,10 @@ p { margin: 8px 0; }
    negative synergy, so a warning is never mistaken for a value. */
 .thin-note { font-size: 12px; color: #7a5c00; margin: 2px 0 6px; }
 .roster-note { font-size: 12px; color: #7a5c00; margin: 0 0 6px; }
+.trades h4 { margin: 8px 0 0; }
+.trades .chips { margin-top: 4px; }
+.chip.joined { border-color: #1d7a36; color: #1d7a36; }
+.chip.left { border-color: #a03030; color: #a03030; }
 @media (max-width: 560px) {
   /* On a narrow card the name needs the full width, so the rating sits
      above it rather than squeezing it. */
@@ -118,6 +128,49 @@ p { margin: 8px 0; }
    leaving "contributing" stranded on a line of its own. */
 .stat-group { display: inline-flex; gap: 18px; }
 .stat-group .stat { white-space: nowrap; }
+/* The tab bar is the page's spine: one Overview tab and one per team. The
+   active tab is filled ink-on-paper, so its state never rests on colour
+   alone. */
+.tabbar {
+  display: flex;
+  gap: 4px;
+  margin: 24px 0 0;
+  padding: 8px 0 0;
+  border-bottom: 2px solid var(--ink);
+  overflow-x: auto;
+}
+/* The row scrolls by wheel or touch when it must, but never shows a
+   scrollbar: on Windows the scrollbar draws arrow buttons into the bar
+   itself, which read as mystery controls. Nine short tabs fit anyway. */
+.tabbar {
+  scrollbar-width: none;
+}
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  appearance: none;
+  border: 0;
+  background: none;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: -2px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 6px 6px 0 0;
+  border-bottom-color: transparent;
+}
+@media print {
+  .tabbar { display: none; }
+  .panel { display: block !important; }
+}
 .pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 .pair-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .pair-box h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
@@ -128,8 +181,9 @@ p { margin: 8px 0; }
 .roster h4 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .card-chemistry { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .card-chemistry h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.chem-team { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
-.chem-team h3 { margin: 0 0 2px; }
+.team-chemistry { margin-top: 16px; }
+.team-chemistry h3 { margin: 0 0 2px; }
+.team-chemistry .lede { margin: 4px 0 0; }
 .chem-players { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
 @media (min-width: 900px) { .chem-players { grid-template-columns: 1fr 1fr; } }
 .chem-player h4 { margin: 0 0 2px; font-size: 13px; }
@@ -146,6 +200,16 @@ p { margin: 8px 0; }
   color: var(--muted);
   margin: 2px 0 8px;
 }
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  vertical-align: -1px;
+  margin-right: 4px;
+}
+.swatch.more { background: #4f9455; }
+.swatch.less { background: #c0564e; }
 .method-grid { display: grid; grid-template-columns: 1fr; gap: 6px 24px; }
 @media (min-width: 760px) { .method-grid { grid-template-columns: 1fr 1fr; } }
 .method-grid div { font-size: 14px; margin-bottom: 4px; }
@@ -160,13 +224,14 @@ p { margin: 8px 0; }
 }
 `;
 
-/** The page's title, naming the league and the data window. */
+/** The page's title, naming the league and the pre-game week. */
 function header(data: PageData): string {
   return `
     <header>
-      <h1>Parity team preview: league ${data.leagueId}</h1>
+      <h1>Parity synergy pre-game analysis: league ${data.leagueId}, week ${data.week}</h1>
       <p class="lede muted">A synergy rating for each roster, built from every game in our store and
-      the people on these rosters. This is a live report: it is regenerated as games are played and as
+      the people on these rosters.</p>
+      <p class="lede muted">This is a live report: it is regenerated as games are played and as
       rosters change.</p>
       <p class="small muted">Players are rated on their own store history, not on their current
       roster alone. A team's roster can change from game to game, so every number here is about
@@ -174,8 +239,16 @@ function header(data: PageData): string {
     </header>`;
 }
 
-/** One team card. */
-function teamCard(section: TeamSection, data: PageData): string {
+/**
+ * One team card.
+ *
+ * The same card serves the overview grid and the team's own tab. The
+ * list of traded players lives only on the team tab, where the roster
+ * chips and the chemistry charts sit beside it; the overview card keeps
+ * the roster-changed sentence beside the number, which is all a reader
+ * scanning many cards needs.
+ */
+function teamCard(section: TeamSection, data: PageData, withTrades = false): string {
   const { team } = section;
   const returning = team.rosterNames.filter((name) => !team.unknownNames.includes(name));
   const pairCount = team.rating.pairCount;
@@ -223,11 +296,32 @@ function teamCard(section: TeamSection, data: PageData): string {
     ? `<p class="roster-note">The roster changed since the last report, so this figure is for a different group of people than the one it is compared against.</p>`
     : "";
 
-  // A rating on very few pairings is thin evidence, and the card has to
-  // say so next to the number rather than in a footnote.
+  // The people behind that change: who arrived and who left, one chip
+  // each with the direction on it, so the list reads without a legend.
+  // Shown on the team tab only.
+  const trades =
+    withTrades && team.moves && (team.moves.joined.length > 0 || team.moves.left.length > 0)
+      ? `<div class="trades">
+           <h4>Trades since the last report</h4>
+           <div class="chips">${[
+             ...team.moves.joined.map(
+               (name) => `<span class="chip joined">in: ${escapeXml(name)}</span>`,
+             ),
+             ...team.moves.left.map(
+               (name) => `<span class="chip left">out: ${escapeXml(name)}</span>`,
+             ),
+           ].join("")}</div>
+         </div>`
+      : "";
+
+  // A rating on little weight is not a rating close to zero. The card
+  // says so next to the number, with the two figures that make it thin:
+  // how few shared points back it, and how much of that little weight
+  // sits on pairings that have barely shared any games.
+  const thinShare = Math.round(team.rating.thinWeightShare * 100);
   const thinNote =
-    hasRating && pairCount < 8
-      ? `<p class="thin-note">Only ${pairCount} pairings behind this number, so it rests on little history.</p>`
+    hasRating && sharedPoints < THIN_RATING_SHARED_POINTS
+      ? `<p class="thin-note">Small sample: ${sharedPoints} points, ${thinShare}% on <${THIN_PAIR_GAMES}-game pairings.</p>`
       : "";
 
   return `
@@ -239,6 +333,7 @@ function teamCard(section: TeamSection, data: PageData): string {
         </div>
       </div>
       ${rosterNote}
+      ${trades}
       ${thinNote}
       <div class="stat-row small">
         <span class="stat tabular"><b>${pairCount}</b> pairings</span>
@@ -300,66 +395,82 @@ function ratingScaleMax(data: PageData): number {
 }
 
 /** The league-wide map: the roster-vs-roster heatmap. */
-function heatmapSection(data: PageData): string {
+function heatmapBlock(data: PageData): string {
   const svg = heatmapSvg(data.heatmap, {
     max: data.heatmapMax,
-    title: "Roster against roster",
   });
   return `
-    <section>
-      <h2>The league-wide map</h2>
-      <p class="lede muted">Each cell is the points-weighted mean suppression between the people on
-      one roster and the people on another, from the store's opponent effects. Every cell carries the
-      number of player pairs behind it.</p>
-      <p class="legend">Suppression: salary per weighted point. Negative means the people on the row
-      have earned less against the people on the column than against a typical opponent. This scale is
-      its own; it is not the synergy scale above.</p>
+    <div class="block">
+      <h2>Head-to-head matchups</h2>
+      <p class="lede muted">Each row: how that team's players earn per point against each opponent,
+      compared with their usual.</p>
+      <p class="lede muted">Read a row left to right; every cell carries the number of points
+      behind it.</p>
+      <p class="legend"><span class="swatch more"></span> earn more than usual
+      <span class="swatch less"></span> earn less than usual</p>
       <div class="chart heatmap-chart">${svg}</div>
-    </section>`;
+      <p class="small muted">${workedExample(data)}</p>
+    </div>`;
 }
 
-/** The per-player chemistry view. */
-function chemistrySection(data: PageData): string {
-  const blocks = data.teams
-    .map((section) => {
-      const rows = section.chemistry
-        .map(
-          (player) => `
-          <div class="chem-player">
-            <div class="chart">${playerChemistrySvg({
-              playerName: player.playerName,
-              teammates: player.teammates,
-            })}</div>
-          </div>`,
-        )
-        .join("");
-      return `
-        <div class="chem-team">
-          <h3>${escapeXml(section.team.name)}</h3>
-          <p class="small muted">each player's excess per shared point with each teammate</p>
-          <div class="chem-players">${rows}</div>
-        </div>`;
-    })
+/**
+ * One row of the matrix, walked as a sentence, so the chart's direction
+ * is taught by example rather than by instruction.
+ */
+function workedExample(data: PageData): string {
+  const first = data.heatmap[0];
+  if (first === undefined) return "";
+  const row = first.rowLabel;
+  const matchups = data.heatmap.filter(
+    (cell) => cell.rowLabel === row && cell.columnLabel !== row,
+  );
+  const shown = matchups
+    .slice(0, 3)
+    .map(
+      (cell) =>
+        `${row}'s players vs ${cell.columnLabel}'s: ${cell.value > 0 ? "+" : ""}${Math.round(cell.value)}`,
+    );
+  if (shown.length === 0) return "";
+  const more = matchups.length > shown.length ? " \u2026" : "";
+  return `Read one row left to right: ${shown.join(" \u00b7")}${more}`;
+}
+
+/** One team's tab: its card, then the chemistry charts that belong to it. */
+function teamPanel(section: TeamSection, data: PageData): string {
+  const id = panelId(shortLabel(section.team.name, teamNames(data)));
+  const rows = section.chemistry
+    .map(
+      (player) => `
+      <div class="chem-player">
+        <div class="chart">${playerChemistrySvg({
+          playerName: player.playerName,
+          teammates: player.teammates,
+        })}</div>
+      </div>`,
+    )
     .join("");
   return `
-    <section>
-      <h2>Roster synergy ratings</h2>
-      <p class="lede muted">Each player's own excess with each teammate, so you can see who carries
-      the chemistry and who is dragged down by it.</p>
-      <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
-      what they would have earned alone. Green is above zero, red is below.</p>
-      ${blocks}
+    <section class="panel" id="panel-${id}" hidden>
+      ${teamCard(section, data, true)}
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">${rows}</div>
+      </div>
     </section>`;
 }
 
 /** The method section: how the numbers were made and what they mean. */
-function methodSection(data: PageData): string {
+function methodBlock(data: PageData): string {
   const method = data.method;
   const sharedGameCounts = data.teams.map((section) => section.team.sharedGames);
   const leagueMin = sharedGameCounts.length > 0 ? Math.min(...sharedGameCounts) : 0;
   const leagueMax = sharedGameCounts.length > 0 ? Math.max(...sharedGameCounts) : 0;
   return `
-    <section>
+    <div class="block">
       <h2>How this was made</h2>
       <div class="note">
         <p><b>The rating</b> measures how much a roster's players earn per point when they are on a
@@ -403,7 +514,51 @@ function methodSection(data: PageData): string {
         <li>A rating is not a record of who has played well. It says how much a group of people
         earn per point when they are on a line together, over what the same people earn alone.</li>
       </ul>
-    </section>`;
+    </div>`;
+}
+
+/** The team names on the page, in page order. */
+function teamNames(data: PageData): string[] {
+  return data.teams.map((section) => section.team.name);
+}
+
+/**
+ * The tab label for a team: its parenthetical captain where there is one,
+ * and the full name when two teams would otherwise share a tab.
+ *
+ * The same rule as the heatmap's labels, for the same reason: two tabs
+ * named "Nick" would collapse into one ambiguous control.
+ */
+export function shortLabel(name: string, allNames: string[] = []): string {
+  const match = /\(([^()]+)\)\s*$/.exec(name);
+  if (match === null) return name;
+  const captain = match[1]!;
+  const others = allNames.filter((other) => other !== name);
+  const clash = others.some((other) => /\(([^()]+)\)\s*$/.exec(other)?.[1] === captain);
+  return clash ? name : captain;
+}
+
+/** A stable element id for a tab label: lowercased, condensed to dashes. */
+function panelId(label: string): string {
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug === "" ? "team" : slug;
+}
+
+/** The tab bar: Overview, then one tab per team in page order. */
+function tabbar(data: PageData): string {
+  const names = teamNames(data);
+  const tabs = [
+    `<button type="button" class="tab" data-target="panel-overview" aria-selected="true">Overview</button>`,
+    ...data.teams.map((section) => {
+      const label = shortLabel(section.team.name, names);
+      const id = panelId(label);
+      return `<button type="button" class="tab" data-target="panel-${id}" aria-selected="false">${escapeXml(label)}</button>`;
+    }),
+  ];
+  return `<nav class="tabbar">${tabs.join("")}</nav>`;
 }
 
 /** Build the complete HTML document. */
@@ -419,16 +574,44 @@ export function renderPage(data: PageData): string {
 <body>
 <div class="wrap">
 ${header(data)}
-<section>
+${tabbar(data)}
+<section class="panel" id="panel-overview">
+<div class="block">
 <h2>The teams</h2>
 <p class="lede muted">One card per roster, ordered by rating. Each card carries the sample size behind
 the number: pairings, shared points, and shared games.</p>
 <div class="cards">${cards}</div>
-</section>
-${heatmapSection(data)}
-${chemistrySection(data)}
-${methodSection(data)}
 </div>
+${heatmapBlock(data)}
+${methodBlock(data)}
+</section>
+${data.teams.map((section) => teamPanel(section, data)).join("\n")}
+</div>
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tabbar .tab"));
+  function activate(id) {
+    var target = document.getElementById("panel-" + id);
+    if (target === null) return;
+    var panels = Array.prototype.slice.call(document.querySelectorAll(".panel"));
+    for (var i = 0; i < panels.length; i++) panels[i].hidden = panels[i] !== target;
+    for (var j = 0; j < tabs.length; j++) {
+      tabs[j].setAttribute("aria-selected", String(tabs[j].dataset.target === target.id));
+    }
+  }
+  function fromHash() {
+    var id = decodeURIComponent(window.location.hash.slice(1));
+    activate(id === "" ? "overview" : id);
+  }
+  for (var k = 0; k < tabs.length; k++) {
+    tabs[k].addEventListener("click", function () {
+      window.location.hash = this.dataset.target.replace(/^panel-/, "");
+    });
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+})();
+</script>
 </body>
 </html>
 `;

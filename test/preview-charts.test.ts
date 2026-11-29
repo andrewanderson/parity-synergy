@@ -85,25 +85,56 @@ describe("signedMoney", () => {
 describe("heatmapSvg", () => {
   it("draws one cell per pair of row and column, labelled with the value and count", () => {
     const cells = [
-      { rowLabel: "A", columnLabel: "B", value: 120, pairCount: 22 },
-      { rowLabel: "B", columnLabel: "A", value: -80, pairCount: 22 },
+      { rowLabel: "A", columnLabel: "B", value: 120, pointsCount: 2200 },
+      { rowLabel: "B", columnLabel: "A", value: -80, pointsCount: 2200 },
     ];
-    const svg = heatmapSvg(cells, { max: 150, title: "Suppression" });
+    const svg = heatmapSvg(cells, { max: 150 });
     expect(svg.startsWith("<svg")).toBe(true);
-    expect(svg).toContain("Suppression");
-    expect(svg).toContain("120");
+    expect(svg).toContain("+120");
     expect(svg).toContain("-80");
-    expect(svg).toContain("22");
+    expect(svg).toContain("2200 points");
     expect(svg).not.toContain("http://");
     expect(svg).not.toContain("https://");
+  });
+
+  it("speaks the matchup in its labels, so the direction needs no lede", () => {
+    // The column headers carry the word "vs" and the row labels carry
+    // the subject, so every cell completes the sentence "A's players
+    // vs B's = +120" and a reader cannot swap rows and columns.
+    const svg = heatmapSvg(
+      [{ rowLabel: "A", columnLabel: "B", value: 120, pointsCount: 22 }],
+      { max: 150 },
+    );
+    expect(svg).toContain("vs B");
+    expect(svg).toContain("A's players");
+    expect(svg).toContain("vs \u2192");
+  });
+
+  it("rounds the cell values to whole numbers", () => {
+    const svg = heatmapSvg(
+      [{ rowLabel: "A", columnLabel: "B", value: 150.4, pointsCount: 59 }],
+      { max: 443.8 },
+    );
+    expect(svg).toContain(">+150<");
+    expect(svg).not.toContain("150.4");
+  });
+
+  it("carries no title or legend of its own, the section says those", () => {
+    // The section heading and legend already name the measure; a copy
+    // inside the SVG says everything twice.
+    const svg = heatmapSvg(
+      [{ rowLabel: "A", columnLabel: "B", value: 1, pointsCount: 1 }],
+      { max: 150 },
+    );
+    expect(svg).not.toContain("Suppression");
+    expect(svg).not.toMatch(/egative means/);
   });
 
   it("keeps the value legible on a light cell", () => {
     // A small value lands on a fill only slightly off the neutral grey,
     // so the text must be dark, not white.
-    const svg = heatmapSvg([{ rowLabel: "A", columnLabel: "B", value: 1, pairCount: 3 }], {
+    const svg = heatmapSvg([{ rowLabel: "A", columnLabel: "B", value: 1, pointsCount: 3 }], {
       max: 760,
-      title: "Suppression",
     });
     const fill = /<rect[^>]*fill="(#[0-9a-f]{6})"/.exec(svg)?.[1];
     expect(fill).toBeDefined();
@@ -111,9 +142,8 @@ describe("heatmapSvg", () => {
   });
 
   it("keeps the value legible on a dark cell", () => {
-    const svg = heatmapSvg([{ rowLabel: "A", columnLabel: "B", value: 760, pairCount: 30 }], {
+    const svg = heatmapSvg([{ rowLabel: "A", columnLabel: "B", value: 760, pointsCount: 30 }], {
       max: 760,
-      title: "Suppression",
     });
     const fill = /<rect[^>]*fill="(#[0-9a-f]{6})"/.exec(svg)?.[1];
     expect(fill).toBeDefined();
@@ -121,9 +151,8 @@ describe("heatmapSvg", () => {
   });
 
   it("escapes markup in labels", () => {
-    const svg = heatmapSvg([{ rowLabel: "A & B", columnLabel: "<script>", value: 1, pairCount: 1 }], {
+    const svg = heatmapSvg([{ rowLabel: "A & B", columnLabel: "<script>", value: 1, pointsCount: 1 }], {
       max: 150,
-      title: "Suppression",
     });
     expect(svg).not.toContain("<script>");
     expect(svg).toContain("&amp;");
@@ -205,3 +234,4 @@ describe("formatMoney", () => {
     expect(formatMoney(Number.POSITIVE_INFINITY)).toBe("$0");
   });
 });
+

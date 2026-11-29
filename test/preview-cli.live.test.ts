@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { buildPreview } from "../src/preview/index.js";
+import { buildSite } from "../src/preview/site.js";
 import { openHistoryTable } from "../src/preview/history-table.js";
 import { openExistingDb } from "../src/store/db.js";
 
@@ -61,16 +61,15 @@ describe("buildPreview", () => {
     const dir = await mkdtemp(path.join(tmpdir(), "preview-"));
     try {
       await withRestoredHistory(async (db) => {
-        const out = path.join(dir, "preview.html");
-        const result = await buildPreview({
+        const result = await buildSite({
           db,
           baseUrl: "https://parity.kevinhughes27.workers.dev",
           leagueId: 25,
-          outPath: out,
+          siteDir: dir,
         });
         expect(result.teamCount).toBe(8);
         expect(result.byteLength).toBeGreaterThan(1000);
-        const html = await readFile(out, "utf8");
+        const html = await readFile(result.weekPagePath, "utf8");
         expect(html).toContain("Set Phasers to Huck (Nick)");
         expect(html).not.toMatch(/https?:\/\//);
       });
@@ -83,14 +82,13 @@ describe("buildPreview", () => {
     const dir = await mkdtemp(path.join(tmpdir(), "preview-"));
     try {
       await withRestoredHistory(async (db) => {
-        const out = path.join(dir, "preview.html");
-        await buildPreview({
+        const result = await buildSite({
           db,
           baseUrl: "https://parity.kevinhughes27.workers.dev",
           leagueId: 25,
-          outPath: out,
+          siteDir: dir,
         });
-        const html = await readFile(out, "utf8");
+        const html = await readFile(result.weekPagePath, "utf8");
         expect(html).toMatch(/shared games/i);
       });
     } finally {
@@ -102,13 +100,11 @@ describe("buildPreview", () => {
     const dir = await mkdtemp(path.join(tmpdir(), "preview-"));
     try {
       await withRestoredHistory(async (db) => {
-        const out = path.join(dir, "preview.html");
-
-        const first = await buildPreview({
+        const first = await buildSite({
           db,
           baseUrl: "https://parity.kevinhughes27.workers.dev",
           leagueId: 25,
-          outPath: out,
+          siteDir: dir,
         });
         expect(first.recorded).toBe("season_opening");
         const rows = db
@@ -118,11 +114,11 @@ describe("buildPreview", () => {
 
         // A second run over the same games records nothing new: the game
         // watermark has not advanced, so the comparison must not move.
-        const second = await buildPreview({
+        const second = await buildSite({
           db,
           baseUrl: "https://parity.kevinhughes27.workers.dev",
           leagueId: 25,
-          outPath: out,
+          siteDir: dir,
         });
         expect(second.recorded).toBe("unchanged");
         const after = db
@@ -139,12 +135,11 @@ describe("buildPreview", () => {
     const dir = await mkdtemp(path.join(tmpdir(), "preview-"));
     try {
       await withRestoredHistory(async (db) => {
-        const out = path.join(dir, "preview.html");
-        await buildPreview({
+        await buildSite({
           db,
           baseUrl: "https://parity.kevinhughes27.workers.dev",
           leagueId: 25,
-          outPath: out,
+          siteDir: dir,
         });
         // A second report at an earlier game mark stands in for a previous
         // report, so the card has something to compare against.
@@ -156,13 +151,13 @@ describe("buildPreview", () => {
                   pair_count, shared_point_count, shared_game_count, roster_signature, 1000, measure
            FROM synergy_history WHERE league_id = 25`,
         ).run();
-        await buildPreview({
+        const result = await buildSite({
           db,
           baseUrl: "https://parity.kevinhughes27.workers.dev",
           leagueId: 25,
-          outPath: out,
+          siteDir: dir,
         });
-        const html = await readFile(out, "utf8");
+        const html = await readFile(result.weekPagePath, "utf8");
         expect(html).toContain("since last game");
       });
     } finally {

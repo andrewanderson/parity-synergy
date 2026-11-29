@@ -13,7 +13,7 @@ import {
 } from "./query/pairs.js";
 import { opponentEffects } from "./query/opponents.js";
 import { evaluateTeam } from "./query/teams.js";
-import { buildPreview } from "./preview/index.js";
+import { buildSite } from "./preview/site.js";
 import { playerIdFor } from "./store/baselines.js";
 import { openDb, openExistingDb, storeFileState, type Db } from "./store/db.js";
 import { ingestLeagues } from "./store/ingest.js";
@@ -57,13 +57,13 @@ class CliError extends Error {}
 /** The subcommand synopsis, shown for a missing or unknown subcommand. */
 const USAGE = [
   "Usage:",
-  "  parity-synergy ingest --leagues 20,21,22,23,24 [--db <path>] [--base-url <url>]",
+  "  parity-synergy ingest --leagues 20,21,22,23,24 [--week <n>] [--db <path>] [--base-url <url>]",
   "  parity-synergy leaderboard [--metric salary] [--min-points 8] [--limit 50] [--db <path>]",
   "  parity-synergy pair <player-a> <player-b> [--db <path>]",
   "  parity-synergy opponents <player> [--min-points 5] [--db <path>]",
   '  parity-synergy evaluate --team "A,B,C,D,E,F" [--db <path>]',
   "  parity-synergy export-csv --table pair_effects --out pairs.csv [--db <path>]",
-  "  parity-synergy preview --out preview.html [--league 25] [--db <path>] [--base-url <url>]",
+  "  parity-synergy preview [--out <folder>] [--league 25] [--db <path>] [--base-url <url>]",
 ];
 
 const COMMANDS = ["ingest", "leaderboard", "pair", "opponents", "evaluate", "export-csv", "preview"];
@@ -114,7 +114,7 @@ const LEADERBOARD_MIN_POINTS_DEFAULT = 8;
 
 /** The flags each subcommand accepts. `--db` is accepted by all of them. */
 const ALLOWED_FLAGS: Record<string, string[]> = {
-  ingest: ["leagues", "base-url", "db"],
+  ingest: ["leagues", "week", "base-url", "db"],
   leaderboard: ["metric", "min-points", "limit", "db"],
   pair: ["db"],
   opponents: ["min-points", "db"],
@@ -173,6 +173,15 @@ function flagString(parsed: ParsedArgs, name: string): string | undefined {
 function flagInteger(parsed: ParsedArgs, name: string, fallback: number): number {
   const raw = flagString(parsed, name);
   if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value)) throw new CliError(`--${name} must be an integer, got "${raw}"`);
+  return value;
+}
+
+/** The integer value of `name`, or undefined when the flag is absent. */
+function flagOptionalInteger(parsed: ParsedArgs, name: string): number | undefined {
+  const raw = flagString(parsed, name);
+  if (raw === undefined) return undefined;
   const value = Number(raw);
   if (!Number.isInteger(value)) throw new CliError(`--${name} must be an integer, got "${raw}"`);
   return value;
@@ -302,12 +311,26 @@ export function resolveBaseUrl(
 }
 
 /**
+ * One anomaly line: the engine's own wording, then the part the numbers
+ * cannot show. The API paid a drop that no pass set up as a drop, so
+ * nothing in the pay or the stat totals reveals it.
+ */
+function anomalyLine(gameId: string, message: string): string {
+  return `warning ${gameId}: ${message.replace(/\.$/, "")}; the API paid it as a drop.`;
+}
+
+/**
  * `ingest --leagues <ids>`: fetch, verify, and store every listed game,
  * one line per game and a summary line. The caller-supplied source wins
  * over `--base-url`, so tests never touch the network; otherwise the
  * source is a `ParityApiSource` built from `resolveBaseUrl`'s
  * precedence: `--base-url`, then `PARITY_API_BASE_URL`, then the local
  * default.
+ *
+ * `--week` limits the run to that week of each league, so a new week can
+ * be ingested without re-fetching the season. A game's data-quality
+ * anomalies are reported under the game's own line, and counted in the
+ * summary.
  */
 async function cmdIngest(parsed: ParsedArgs, deps: ResolvedDeps, out: string[]): Promise<number> {
   const rawLeagues = flagString(parsed, "leagues");
@@ -326,22 +349,38 @@ async function cmdIngest(parsed: ParsedArgs, deps: ResolvedDeps, out: string[]):
   if (tokens.length === 0) throw new CliError("ingest requires --leagues <comma-separated ids>");
   const leagues = tokens.map(Number);
 
+  const week = flagOptionalInteger(parsed, "week");
+  if (week !== undefined && week < 1) throw new CliError("--week must be at least 1");
+
   const source = deps.source ?? new ParityApiSource({ baseUrl: resolveBaseUrl(parsed, process.env) });
 
+  let anomalies = 0;
   const outcomes = await ingestLeagues({
     leagues,
     db: deps.db,
     source,
+    week,
     onProgress: (outcome) => {
       out.push(
         outcome.status === "ok"
           ? `ok ${outcome.gameId}`
           : `rejected ${outcome.gameId}: ${outcome.reason ?? "unknown reason"}`,
       );
+      for (const message of outcome.anomalies) {
+        out.push(anomalyLine(String(outcome.gameId), message));
+        anomalies += 1;
+      }
     },
   });
   const ingested = outcomes.filter((outcome) => outcome.status === "ok").length;
-  out.push(`ingested ${ingested} games, rejected ${outcomes.length - ingested}`);
+  if (outcomes.length === 0 && week !== undefined) {
+    out.push(`no games in week ${week}`);
+  }
+  const anomalyNote =
+    anomalies === 0
+      ? ""
+      : `, ${anomalies} anomal${anomalies === 1 ? "y" : "ies"}`;
+  out.push(`ingested ${ingested} games, rejected ${outcomes.length - ingested}${anomalyNote}`);
   return 0;
 }
 
@@ -487,25 +526,26 @@ async function cmdExportCsv(parsed: ParsedArgs, deps: ResolvedDeps, out: string[
 }
 
 /**
- * `preview --out <path>`: build the team preview page from the store and
- * the league's live rosters, and write it as one self-contained HTML
- * file. The base URL is printed so a run against the wrong API is
+ * `preview [--out <folder>]`: build the pre-game report into the site
+ * folder: the league's page under its own subfolder, named for the week
+ * about to happen, and the landing page regenerated over every report on
+ * disk. The base URL is printed so a run against the wrong API is
  * visible in the output.
  */
 async function cmdPreview(parsed: ParsedArgs, deps: ResolvedDeps, out: string[]): Promise<number> {
-  const outPath = flagString(parsed, "out");
-  if (outPath === undefined) throw new CliError("preview requires --out <path>");
+  const siteDir = flagString(parsed, "out") ?? "site";
   const leagueId = flagInteger(parsed, "league", 25);
   const baseUrl = resolveBaseUrl(parsed, process.env);
-  const result = await buildPreview({
+  const result = await buildSite({
     db: deps.db,
     baseUrl,
     leagueId,
-    outPath,
+    siteDir,
   });
   out.push(`base url: ${baseUrl}`);
   out.push(`league: ${leagueId}`);
-  out.push(`wrote ${result.teamCount} teams to ${result.outPath} (${result.byteLength} bytes)`);
+  out.push(`wrote ${result.teamCount} teams to ${result.weekPagePath} (${result.byteLength} bytes)`);
+  out.push(`landing: ${result.landingPath}`);
   // The history is the report's memory: it says whether this run
   // recorded a new figure or just re-rendered.
   if (result.recorded === "season_opening") {

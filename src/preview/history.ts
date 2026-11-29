@@ -229,6 +229,7 @@ export function windowedOpponentEffects(
 const SHARED_PAIRS_SQL = `
   SELECT a.player_id AS pid_a, b.player_id AS pid_b,
          COUNT(*) AS n,
+         COUNT(DISTINCT p.game_id) AS games,
          COALESCE(SUM(ha.total), 0) AS s_a,
          COALESCE(SUM(hb2.total), 0) AS s_b
   FROM appearances a
@@ -256,6 +257,7 @@ export function sharedPairsInWindow(db: Db, window: Window): PairFacts[] {
     pid_a: number;
     pid_b: number;
     n: number;
+    games: number;
     s_a: number;
     s_b: number;
   }[];
@@ -263,6 +265,7 @@ export function sharedPairsInWindow(db: Db, window: Window): PairFacts[] {
     playerId: row.pid_a,
     teammateId: row.pid_b,
     sharedPointCount: row.n,
+    sharedGameCount: row.games,
     playerSalaryTotal: row.s_a,
     teammateSalaryTotal: row.s_b,
   }));

@@ -13,6 +13,7 @@ import { writeGameFacts } from "../src/store/facts.js";
 import { recomputeBaselines } from "../src/store/baselines.js";
 import { evaluateTeam } from "../src/query/teams.js";
 import { formatCsvRow, parseArgs, resolveBaseUrl, run } from "../src/cli.js";
+import { NakedDropSource, nakedDropGame } from "./fixtures/dropGame.js";
 
 const fixturePath = path.resolve(
   process.cwd(),
@@ -72,6 +73,26 @@ class RejectingSource extends StubSource {
     const game = await super.getGame(leagueRef, gameId);
     game.stats[0]!.pay += 1;
     return game;
+  }
+}
+
+/** A source that lists two games in different weeks: the capture and the drop game. */
+class TwoWeekSource implements DataSource {
+  async listSupportedLeagues(): Promise<SupportedLeague[]> {
+    return [league];
+  }
+
+  async listGames(): Promise<ApiGame[]> {
+    return [
+      { ...rawGame, homeRoster: [], awayRoster: [], points: [], stats: {} },
+      nakedDropGame(),
+    ];
+  }
+
+  async getGame(_leagueRef: LeagueRef, gameId: number | string): Promise<GamePayload> {
+    if (String(gameId) === String(rawGame.id)) return canonicalizeGame(rawGame, league);
+    if (String(gameId) === "drop-game") return canonicalizeGame(nakedDropGame(), league);
+    throw new Error(`game ${String(gameId)} not found`);
   }
 }
 
@@ -340,6 +361,45 @@ describe("cli", () => {
     const malformed = await run(["ingest", "--leagues", "abc"], { db, source: new StubSource() });
     expect(malformed.code).not.toBe(0);
     expect(malformed.stderr).toContain("Invalid league id: abc");
+  });
+
+  it("warns about a drop that no pass set up, and counts it", async () => {
+    const result = await run(["ingest", "--leagues", "24"], { db, source: new NakedDropSource() });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+
+    // The game still lands: the API paid the drop as a drop.
+    expect(result.stdout).toContain("ok drop-game");
+
+    // The warning names the game, the drop, and what it was preceded by.
+    expect(result.stdout).toContain("warning drop-game:");
+    expect(result.stdout).toContain("DROP by Bo with no pass before it");
+    expect(result.stdout).toContain("the API paid it as a drop");
+    expect(result.stdout).toContain("ingested 1 games, rejected 0, 1 anomaly");
+  });
+
+  it("ingests only the requested week", async () => {
+    const source = new TwoWeekSource();
+    const result = await run(["ingest", "--leagues", "24", "--week", "3"], { db, source });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("ok drop-game");
+    expect(result.stdout).not.toContain("ok 1000");
+
+    // The week-3 game landed; the week-1 game was not re-ingested, so its
+    // row still carries the seed's own timestamp.
+    const ingested = db
+      .prepare("SELECT COUNT(*) AS n FROM games WHERE external_id = 'drop-game'")
+      .get() as { n: number };
+    expect(ingested.n).toBe(1);
+  });
+
+  it("rejects a malformed --week value", async () => {
+    const result = await run(["ingest", "--leagues", "24", "--week", "abc"], {
+      db,
+      source: new StubSource(),
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("--week must be an integer");
   });
 
   it("prints the team's pairs, the risky pairs, and the total with its sample size", async () => {

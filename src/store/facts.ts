@@ -38,7 +38,7 @@ type LedgerPlayer = FullGamePayload["salaryLedger"]["points"][number]["playerSal
  */
 export function writeGameFacts(
   db: Db,
-  payload: FullGamePayload,
+  payload: Omit<FullGamePayload, "playerContext">,
   pointStats: PointStatsPayload,
   gameId: number = resolveGameId(db, payload.league.id, payload.game.id),
 ): number[] {

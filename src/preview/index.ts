@@ -1,5 +1,5 @@
-import { writeFile } from "node:fs/promises";
 import { ParityApiSource } from "parity-mcp/data/api";
+import type { DataSource } from "parity-mcp/data/source";
 import type { Db } from "../store/db.js";
 import {
   allTimeWindow,
@@ -14,24 +14,36 @@ import {
   type WindowFacts,
 } from "./history.js";
 import { appendHistory } from "./history-table.js";
-import { renderPage, type PageData, type TeamSection } from "./render.js";
+import {
+  renderPage,
+  shortLabel,
+  type PageData,
+  type TeamSection,
+} from "./render.js";
 import { entriesToRecord, resolveAndRateTeams, type ResolvedTeam } from "./rosters.js";
 import { computeRatingStats } from "./stats.js";
 
-/** Build the page and write it to disk. */
-export async function buildPreview(options: {
+/**
+ * Build the report page: the teams, the heatmap, the method note, and
+ * the history bookkeeping. Nothing is written to disk; the site builder
+ * decides where the page lands.
+ */
+export async function buildReport(options: {
   db: Db;
   baseUrl: string;
   leagueId: number;
-  outPath: string;
+  /** A roster source the caller supplies; the live API when absent. */
+  source?: DataSource;
 }): Promise<{
-  outPath: string;
-  byteLength: number;
+  html: string;
+  /** The week the report is for: the one about to happen. */
+  week: number;
   teamCount: number;
   /** Whether a history entry was recorded, and why. */
   recorded: "season_opening" | "ingest" | "unchanged";
 }> {
-  const source = new ParityApiSource({ baseUrl: options.baseUrl });
+  const source =
+    options.source ?? new ParityApiSource({ baseUrl: options.baseUrl });
   const teams = await resolveAndRateTeams(options.db, source, options.leagueId);
   // One read of the window, shared by every team section and by the
   // matrix, so the whole report comes from the same stretch of history.
@@ -41,14 +53,15 @@ export async function buildPreview(options: {
   const sections = teams.map((team) => buildTeamSection(options.db, team, facts, window));
   const heatmap = buildHeatmap(options.db, teams, effects);
   const method = computeRatingStats(options.db);
+  const week = upcomingWeek(options.db, options.leagueId);
   const html = renderPage({
     leagueId: options.leagueId,
+    week,
     teams: sections,
     heatmap: heatmap.cells,
     heatmapMax: heatmap.max,
     method,
   });
-  await writeFile(options.outPath, html, "utf8");
 
   // History is recorded only when there is something new to record: the
   // league's first report, or games ingested since the last one. A
@@ -62,11 +75,33 @@ export async function buildPreview(options: {
   if (reason !== "unchanged") appendHistory(options.db, entries);
 
   return {
-    outPath: options.outPath,
-    byteLength: Buffer.byteLength(html, "utf8"),
+    html,
+    week,
     teamCount: teams.length,
     recorded: reason,
   };
+}
+
+/**
+ * The week the report is for: the one about to happen, one past the
+ * highest week in the store, because the report is shared before the
+ * games are played. A league that has not played is about to play week 1.
+ */
+export function upcomingWeek(db: Db, leagueId: number): number {
+  return storeWeek(db, leagueId) + 1;
+}
+
+/**
+ * The highest week in the store for the league, 0 when it is empty.
+ *
+ * The title names the week the report covers, so an empty store reads
+ * as "week 0" rather than pretending a week number it has not seen.
+ */
+function storeWeek(db: Db, leagueId: number): number {
+  const row = db
+    .prepare("SELECT MAX(week) AS w FROM games WHERE league_id = ?")
+    .get(leagueId) as { w: number | null };
+  return row.w ?? 0;
 }
 
 /**
@@ -178,7 +213,7 @@ function topEarners(
 }
 
 /** One heatmap cell: two rosters against each other. */
-type Cell = { rowLabel: string; columnLabel: string; value: number; pairCount: number };
+type Cell = { rowLabel: string; columnLabel: string; value: number; pointsCount: number };
 
 /**
  * The roster-vs-roster matrix: for each ordered pair of teams, the
@@ -200,7 +235,7 @@ export function buildHeatmap(
   for (const row of teams) {
     for (const column of teams) {
       if (row.name === column.name) {
-        cells.push({ rowLabel: label(row.name), columnLabel: label(column.name), value: 0, pairCount: 0 });
+        cells.push({ rowLabel: label(row.name), columnLabel: label(column.name), value: 0, pointsCount: 0 });
         continue;
       }
       const cellEffects = crossRosterOpponentEffects(
@@ -211,36 +246,21 @@ export function buildHeatmap(
       );
       let weighted = 0;
       let weight = 0;
+      let points = 0;
       for (const effect of cellEffects) {
         weighted += effect.affectedDelta * effect.pointsAgainst;
         weight += effect.pointsAgainst;
+        points += effect.pointsAgainst;
       }
       const value = weight === 0 ? 0 : weighted / weight;
       cells.push({
         rowLabel: label(row.name),
         columnLabel: label(column.name),
         value,
-        pairCount: cellEffects.length,
+        pointsCount: points,
       });
       if (Math.abs(value) > max) max = Math.abs(value);
     }
   }
   return { cells, max };
-}
-
-/**
- * A team name shortened to its parenthetical captain where there is one,
- * because eight full names do not fit in a heatmap.
- *
- * The short form is only used where it is unambiguous: if two teams share
- * a captain, the full name is used instead, so two rows of the matrix can
- * never collapse into one.
- */
-export function shortLabel(name: string, allNames: string[] = []): string {
-  const match = /\(([^()]+)\)\s*$/.exec(name);
-  if (match === null) return name;
-  const captain = match[1]!;
-  const others = allNames.filter((other) => other !== name);
-  const clash = others.some((other) => /\(([^()]+)\)\s*$/.exec(other)?.[1] === captain);
-  return clash ? name : captain;
 }

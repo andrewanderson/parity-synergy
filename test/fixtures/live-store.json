@@ -1,15 +1,15 @@
 {
-  "capturedAt": "2026-11-10T00:20:45.164Z",
+  "capturedAt": "2026-11-21T23:43:58.708Z",
   "store": {
-    "games": 338,
-    "points": 13555,
-    "players": 340,
-    "appearances": 162914
+    "games": 342,
+    "points": 13749,
+    "players": 342,
+    "appearances": 165244
   },
   "stats": {
     "correlationWithPointDiff": -0.187446,
     "correlationWithSharedPoints": -0.32439,
     "medianGameMargin": 4,
-    "gamesDecidedByThreeOrFewer": 157
+    "gamesDecidedByThreeOrFewer": 159
   }
 }

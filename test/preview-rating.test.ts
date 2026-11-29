@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   RATING_MIN_SHARED_POINTS,
   RATING_SHRINKAGE_K,
+  THIN_PAIR_GAMES,
+  THIN_RATING_SHARED_POINTS,
   pairExcess,
   playerRating,
   salaryBaseline,
@@ -26,6 +28,7 @@ describe("pairExcess", () => {
       playerId: 1,
       teammateId: 2,
       sharedPointCount: 10,
+      sharedGameCount: 3,
       playerSalaryTotal: 8000,
       teammateSalaryTotal: 8000,
     };
@@ -43,6 +46,7 @@ describe("pairExcess", () => {
       playerId: 1,
       teammateId: 2,
       sharedPointCount: 4,
+      sharedGameCount: 2,
       playerSalaryTotal: 4000,
       teammateSalaryTotal: 4000,
     };
@@ -64,8 +68,8 @@ describe("playerRating", () => {
       [3, { playerId: 3, salaryTotal: 0, appearanceCount: 10 }],
     ]);
     const pairs: PairFacts[] = [
-      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 10000 },
-      { playerId: 1, teammateId: 3, sharedPointCount: 30, playerSalaryTotal: 30000, teammateSalaryTotal: 30000 },
+      { playerId: 1, teammateId: 2, sharedPointCount: 10, sharedGameCount: 3, playerSalaryTotal: 10000, teammateSalaryTotal: 10000 },
+      { playerId: 1, teammateId: 3, sharedPointCount: 30, sharedGameCount: 7, playerSalaryTotal: 30000, teammateSalaryTotal: 30000 },
     ];
     const rating = playerRating(1, pairs, baselines);
     expect(rating).toBeDefined();
@@ -88,7 +92,7 @@ describe("teamRating", () => {
       [2, { playerId: 2, salaryTotal: 0, appearanceCount: 10 }],
     ]);
     const pairs: PairFacts[] = [
-      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 6000 },
+      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 6000, sharedGameCount: 3 },
     ];
     const team = teamRating([1, 2], pairs, baselines);
     expect(team.rating).toBeCloseTo((1000 + 600) / 2, 10);
@@ -103,7 +107,7 @@ describe("teamRating", () => {
       [2, { playerId: 2, salaryTotal: 0, appearanceCount: 10 }],
     ]);
     const pairs: PairFacts[] = [
-      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 10000 },
+      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 10000, sharedGameCount: 4 },
     ];
     const team = teamRating([1, 2, 3], pairs, baselines);
     expect(team.contributingPlayers).toBe(2);
@@ -116,11 +120,39 @@ describe("teamRating", () => {
       [2, { playerId: 2, salaryTotal: 0, appearanceCount: 10 }],
     ]);
     const pairs: PairFacts[] = [
-      { playerId: 1, teammateId: 2, sharedPointCount: RATING_MIN_SHARED_POINTS - 1, playerSalaryTotal: 4000, teammateSalaryTotal: 4000 },
+      { playerId: 1, teammateId: 2, sharedPointCount: RATING_MIN_SHARED_POINTS - 1, playerSalaryTotal: 4000, teammateSalaryTotal: 4000, sharedGameCount: 2 },
     ];
     const team = teamRating([1, 2], pairs, baselines);
     expect(team.pairCount).toBe(0);
     expect(team.contributingPlayers).toBe(0);
+  });
+
+  it("says what fraction of the weight sits on pairings with few shared games", () => {
+    const baselines = new Map([
+      [1, { playerId: 1, salaryTotal: 0, appearanceCount: 10 }],
+      [2, { playerId: 2, salaryTotal: 0, appearanceCount: 10 }],
+      [3, { playerId: 3, salaryTotal: 0, appearanceCount: 10 }],
+    ]);
+    const pairs: PairFacts[] = [
+      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 6000, sharedGameCount: 2 },
+      { playerId: 1, teammateId: 3, sharedPointCount: 30, playerSalaryTotal: 30000, teammateSalaryTotal: 30000, sharedGameCount: 9 },
+    ];
+    const team = teamRating([1, 2, 3], pairs, baselines);
+    // 10 of the 40 shared points come from a pairing that has shared
+    // fewer than THIN_PAIR_GAMES games.
+    expect(team.thinWeightShare).toBeCloseTo(10 / 40, 10);
+  });
+
+  it("is zero on the thin-weight share when every pairing has enough games", () => {
+    const baselines = new Map([
+      [1, { playerId: 1, salaryTotal: 0, appearanceCount: 10 }],
+      [2, { playerId: 2, salaryTotal: 0, appearanceCount: 10 }],
+    ]);
+    const pairs: PairFacts[] = [
+      { playerId: 1, teammateId: 2, sharedPointCount: 10, playerSalaryTotal: 10000, teammateSalaryTotal: 6000, sharedGameCount: 6 },
+    ];
+    const team = teamRating([1, 2], pairs, baselines);
+    expect(team.thinWeightShare).toBe(0);
   });
 });
 
@@ -128,5 +160,7 @@ describe("constants", () => {
   it("pins the floor and shrinkage constant", () => {
     expect(RATING_MIN_SHARED_POINTS).toBe(5);
     expect(RATING_SHRINKAGE_K).toBe(8);
+    expect(THIN_PAIR_GAMES).toBe(5);
+    expect(THIN_RATING_SHARED_POINTS).toBe(2000);
   });
 });

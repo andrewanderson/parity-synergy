@@ -1,4 +1,5 @@
 import type { DataSource } from "parity-mcp/data/source";
+import type { QualityWarning } from "parity-mcp/domain/types";
 import { assembleFullGame } from "parity-mcp/server";
 import { buildPointStats } from "parity-mcp/engine/pointStats";
 import type { Db } from "./db.js";
@@ -21,6 +22,11 @@ export type IngestOutcome = {
   leagueId: number;
   status: "ok" | "rejected";
   reason?: string;
+  /**
+   * The data-quality anomalies the game's events carry, in report order. The
+   * game still lands: these are reported, never repaired.
+   */
+  anomalies: string[];
 };
 
 export type IngestOptions = {
@@ -28,7 +34,29 @@ export type IngestOptions = {
   db: Db;
   source: DataSource;
   onProgress?: (outcome: IngestOutcome) => void;
+  /** The week to ingest, when the caller wants only that week. */
+  week?: number;
 };
+
+/**
+ * The anomalies a game's events carry, once each.
+ *
+ * The salary ledger and the point stats read the same event stream and
+ * report the same anomaly, so the two lists are merged on the message.
+ */
+function collectAnomalies(...lists: QualityWarning[][]): string[] {
+  const seen = new Set<string>();
+  const anomalies: string[] = [];
+  for (const list of lists) {
+    for (const warning of list) {
+      if (warning.code !== "DROP_WITHOUT_PASS") continue;
+      if (seen.has(warning.message)) continue;
+      seen.add(warning.message);
+      anomalies.push(warning.message);
+    }
+  }
+  return anomalies;
+}
 
 /**
  * Record a rejected game outside the facts transaction, so a rejection
@@ -83,17 +111,19 @@ export async function ingestGame(
   const payload = await source.getGame({ id: leagueId }, externalGameId);
   const full = assembleFullGame(payload);
   const pointStats = buildPointStats(payload);
+  // The events' own anomalies: reported, never repaired.
+  const anomalies = collectAnomalies(full.salaryLedger.warnings, pointStats.warnings);
 
   const salaryCheck = reconcileSalary(payload, full.salaryLedger);
   if (!salaryCheck.ok) {
     recordRejection(db, String(gameId), salaryCheck.reason);
-    return { gameId, leagueId, status: "rejected", reason: salaryCheck.reason };
+    return { gameId, leagueId, status: "rejected", reason: salaryCheck.reason, anomalies };
   }
 
   const statsCheck = reconcilePointStats(payload, pointStats);
   if (!statsCheck.ok) {
     recordRejection(db, String(gameId), statsCheck.reason);
-    return { gameId, leagueId, status: "rejected", reason: statsCheck.reason };
+    return { gameId, leagueId, status: "rejected", reason: statsCheck.reason, anomalies };
   }
 
   const commit = db.transaction((): void => {
@@ -102,7 +132,7 @@ export async function ingestGame(
   });
   commit();
 
-  return { gameId, leagueId, status: "ok" };
+  return { gameId, leagueId, status: "ok", anomalies };
 }
 
 /**
@@ -111,12 +141,16 @@ export async function ingestGame(
  * complete only after every game has been fetched and verified.
  * `onProgress` fires after every game so a caller can report progress.
  * A source error propagates from the failing game and stops the run.
+ * When `week` is given, only the games of that week are ingested.
  */
 export async function ingestLeagues(options: IngestOptions): Promise<IngestOutcome[]> {
-  const { leagues, db, source, onProgress } = options;
+  const { leagues, db, source, onProgress, week } = options;
   const outcomes: IngestOutcome[] = [];
   for (const leagueId of [...leagues].sort((a, b) => a - b)) {
-    const games = await source.listGames({ id: leagueId });
+    const listed = await source.listGames({ id: leagueId });
+    // The week filter narrows the league's games before any of them is
+    // fetched, so a week-scoped run touches only that week's games.
+    const games = week === undefined ? listed : listed.filter((game) => game.week === week);
     // A league's games are stored in week order, whatever order the API
     // lists them in: the store's ids are chronological, and the rating
     // windows read them as one.

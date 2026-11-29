@@ -16,6 +16,7 @@ import type {
 } from "parity-mcp/data/source";
 import { ingestGame, ingestLeagues, type IngestOutcome } from "../src/store/ingest.js";
 import { openDb, type Db } from "../src/store/db.js";
+import { NakedDropSource } from "./fixtures/dropGame.js";
 
 const league: SupportedLeague = {
   id: 24,
@@ -233,7 +234,7 @@ afterEach(async () => {
 describe("ingestGame", () => {
   it("ingests a game that reconciles and records it as ok", async () => {
     const outcome = await ingestGame(db, new StubSource(), 24, 1000);
-    expect(outcome).toEqual({ gameId: 1000, leagueId: 24, status: "ok" });
+    expect(outcome).toEqual({ gameId: 1000, leagueId: 24, status: "ok", anomalies: [] });
 
     // Exactly one ingest_log row: the one writeGameFacts writes inside its
     // own transaction. A second would mean the ingest logged twice.
@@ -283,6 +284,18 @@ describe("ingestGame", () => {
     expect(outcome.reason).toContain("does not match API");
     expect(count(db, "SELECT COUNT(*) AS n FROM games")).toBe(0);
     expect(count(db, "SELECT COUNT(*) AS n FROM ingest_log")).toBe(1);
+  });
+
+  it("reports a drop that no pass set up, and still ingests the game", async () => {
+    const outcome = await ingestGame(db, new NakedDropSource(), 24, "drop-game");
+
+    // The game reconciles, so it lands: the API paid the drop as a drop.
+    expect(outcome.status).toBe("ok");
+    expect(count(db, "SELECT COUNT(*) AS n FROM games")).toBe(1);
+
+    // The anomaly rides along with the outcome: one drop, reported once.
+    expect(outcome.anomalies).toHaveLength(1);
+    expect(outcome.anomalies[0]).toContain("DROP by Bo with no pass before it");
   });
 
   it("propagates a source error instead of recording a rejection", async () => {
@@ -359,12 +372,23 @@ describe("ingestLeagues", () => {
     expect(count(db, "SELECT COUNT(*) AS n FROM ingest_log")).toBe(2);
     expect(count(db, "SELECT COUNT(*) AS n FROM games")).toBe(2);
   });
+
+  it("ingests only the games of the requested week", async () => {
+    const source = new ListedSource([
+      { id: "week-one", week: 1, capture: 1000 },
+      { id: "week-two", week: 2, capture: 1001 },
+    ]);
+    const outcomes = await ingestLeagues({ leagues: [24], db, source, week: 2 });
+
+    expect(outcomes.map((outcome) => outcome.gameId)).toEqual(["week-two"]);
+    expect(count(db, "SELECT COUNT(*) AS n FROM games")).toBe(1);
+  });
 });
 
 describe("games the API identifies by UUID", () => {
   it("ingests a UUID game under an internal id and records the external id", async () => {
     const outcome = await ingestGame(db, new UuidSource(), 24, UUID);
-    expect(outcome).toEqual({ gameId: UUID, leagueId: 24, status: "ok" });
+    expect(outcome).toEqual({ gameId: UUID, leagueId: 24, status: "ok", anomalies: [] });
 
     const game = db
       .prepare("SELECT game_id, external_id FROM games")

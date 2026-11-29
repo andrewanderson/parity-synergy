@@ -5,10 +5,17 @@ import {
   latestHistory,
   openHistoryTable,
   previousEntry,
+  rosterFromSignature,
   rosterSignature,
+  rostersDiffer,
   type HistoryEntry,
 } from "../src/preview/history-table.js";
-import { hasPreviousReport, previousReport, rosterChangedSince } from "../src/preview/rosters.js";
+import {
+  hasPreviousReport,
+  previousReport,
+  rosterChangedSince,
+  rosterMovesBetween,
+} from "../src/preview/rosters.js";
 
 /**
  * These tests use an in-memory store, never the real one. The history
@@ -18,6 +25,22 @@ import { hasPreviousReport, previousReport, rosterChangedSince } from "../src/pr
 function openStore() {
   const db = new Database(":memory:");
   openHistoryTable(db);
+  return db;
+}
+
+/**
+ * A store with the `players` table the old id-format signatures need:
+ * an id digest means nothing until the players table says who the ids are.
+ */
+function openStoreWithPlayers() {
+  const db = openStore();
+  db.exec(
+    "CREATE TABLE players (player_id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL)",
+  );
+  const insert = db.prepare("INSERT INTO players (player_id, name, name_key) VALUES (?, ?, ?)");
+  insert.run(1, "Kyle Hunter", "kyle hunter");
+  insert.run(2, "Bryan Mendez", "bryan mendez");
+  insert.run(3, "Sarah Thompson", "sarah thompson");
   return db;
 }
 
@@ -209,11 +232,73 @@ describe("entries recorded under another measure", () => {
 
 describe("rosterSignature", () => {
   it("is the same for a roster however its players are ordered", () => {
-    expect(rosterSignature([3, 1, 2])).toBe(rosterSignature([1, 2, 3]));
+    expect(rosterSignature(["c", "a", "b"])).toBe(rosterSignature(["a", "b", "c"]));
   });
 
   it("differs when a player joins or leaves", () => {
-    expect(rosterSignature([1, 2, 3])).not.toBe(rosterSignature([1, 2, 4]));
+    expect(rosterSignature(["a", "b", "c"])).not.toBe(rosterSignature(["a", "b", "d"]));
+  });
+
+  it("is built from the roster, not the store's coverage of it", () => {
+    // A player who gains store history between two reports is not a
+    // roster move, so the signature must not be over store ids.
+    expect(rosterSignature(["kyle-hunter"])).toMatch(/^names:/);
+  });
+});
+
+describe("rostersDiffer", () => {
+  it("is false when the signatures are the same", () => {
+    const db = openStore();
+    expect(rostersDiffer(db, "names:a,b", "names:a,b")).toBe(false);
+    db.close();
+  });
+
+  it("is true when a player joins or leaves", () => {
+    const db = openStore();
+    expect(rostersDiffer(db, "names:a,b", "names:a,b,c")).toBe(true);
+    db.close();
+  });
+
+  it("meets the two formats in the players table", () => {
+    // The old format held store player ids; the players table resolves
+    // them to the same people the names: format names by identity key.
+    // A report that straddles the format change must still be able to
+    // say whether the roster moved, or every trade in that window is
+    // invisible to it.
+    const db = openStoreWithPlayers();
+    expect(rostersDiffer(db, "names:kyle hunter,bryan mendez", "1,2")).toBe(false);
+    expect(rostersDiffer(db, "names:kyle hunter,bryan mendez,sarah thompson", "1,2")).toBe(true);
+    expect(rostersDiffer(db, "names:kyle hunter", "1,2")).toBe(true);
+    expect(rostersDiffer(db, "1,2", "names:kyle hunter")).toBe(true);
+    db.close();
+  });
+});
+
+describe("rosterFromSignature", () => {
+  it("reads the names format straight into identity keys", () => {
+    const db = openStore();
+    expect(rosterFromSignature(db, "names:kyle hunter,bryan mendez")).toEqual([
+      { key: "kyle hunter", name: undefined },
+      { key: "bryan mendez", name: undefined },
+    ]);
+    db.close();
+  });
+
+  it("resolves the old id format through the players table", () => {
+    const db = openStoreWithPlayers();
+    expect(rosterFromSignature(db, "2,1")).toEqual([
+      { key: "bryan mendez", name: "Bryan Mendez" },
+      { key: "kyle hunter", name: "Kyle Hunter" },
+    ]);
+    db.close();
+  });
+
+  it("falls back to the identity key when the players table does not name a person", () => {
+    const db = openStore();
+    expect(rosterFromSignature(db, "names:ghost-player")).toEqual([
+      { key: "ghost-player", name: undefined },
+    ]);
+    db.close();
   });
 });
 
@@ -283,6 +368,53 @@ describe("rosterChangedSince", () => {
   it("is false when there is no history to compare against", () => {
     const db = openStore();
     expect(rosterChangedSince(db, 25, entry.teamName, 1017, "1,2,4")).toBe(false);
+    db.close();
+  });
+
+  it("compares across the two signature formats through the players table", () => {
+    // The opening entry was recorded before the signature was built
+    // from the roster itself. Its ids still name the same people the
+    // players table knows, so the formats can be bridged and a trade
+    // that happened in that window is still reported.
+    const db = openStoreWithPlayers();
+    appendHistory(db, [{ ...entry, rosterSignature: "1,2", gameHighWater: 1017 }]);
+    expect(rosterChangedSince(db, 25, entry.teamName, 1017, "names:kyle hunter,bryan mendez")).toBe(
+      false,
+    );
+    expect(rosterChangedSince(db, 25, entry.teamName, 1017, "names:kyle hunter")).toBe(true);
+    db.close();
+  });
+});
+
+describe("rosterMovesBetween", () => {
+  it("names the players who joined and left, whichever format the stored entry is in", () => {
+    const db = openStoreWithPlayers();
+    appendHistory(db, [{ ...entry, rosterSignature: "1,2", gameHighWater: 1017 }]);
+    expect(
+      rosterMovesBetween(db, { ...entry, rosterSignature: "1,2" }, [
+        "Bryan Mendez",
+        "Sarah Thompson",
+        "Nicole Rideout",
+      ]),
+    ).toEqual({ joined: ["Sarah Thompson", "Nicole Rideout"], left: ["Kyle Hunter"] });
+    db.close();
+  });
+
+  it("returns no moves when the roster is the same", () => {
+    const db = openStoreWithPlayers();
+    appendHistory(db, [{ ...entry, rosterSignature: "1,2", gameHighWater: 1017 }]);
+    expect(
+      rosterMovesBetween(db, { ...entry, rosterSignature: "1,2" }, ["Kyle Hunter", "Bryan Mendez"]),
+    ).toEqual({ joined: [], left: [] });
+    db.close();
+  });
+
+  it("keeps a name it cannot resolve rather than dropping the person", () => {
+    const db = openStore();
+    appendHistory(db, [{ ...entry, rosterSignature: "names:ghost-player", gameHighWater: 1017 }]);
+    expect(
+      rosterMovesBetween(db, { ...entry, rosterSignature: "names:ghost-player" }, ["Kyle Hunter"]),
+    ).toEqual({ joined: ["Kyle Hunter"], left: ["ghost-player"] });
     db.close();
   });
 });

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // parity-synergy owns its SQLite-backed MCP in addition to the shared
+  // Parity MCP inherited from D:\Code\Parity\opencode.jsonc.
+  "mcp": {
+    "servers": {
+      "parity-synergy": {
+        "type": "local",
+        "command": ["node", "dist/mcp/index.js"],
+        "cwd": ".",
+        "disabled": false
+      }
+    }
+  }
+}

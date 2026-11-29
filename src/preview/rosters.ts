@@ -9,7 +9,14 @@ import {
   sharedGamesForRoster,
   windowFacts,
 } from "./history.js";
-import { latestHistory, previousEntry, rosterSignature, type HistoryEntry } from "./history-table.js";
+import {
+  latestHistory,
+  previousEntry,
+  rosterFromSignature,
+  rosterSignature,
+  rostersDiffer,
+  type HistoryEntry,
+} from "./history-table.js";
 import type { TeamRating } from "./rating.js";
 
 /** One league team, resolved against the store. */
@@ -28,6 +35,12 @@ export type ResolvedTeam = {
   changeSinceLastGame?: number;
   /** Whether the roster changed since the last ingested game. */
   rosterChanged: boolean;
+  /**
+   * The players who joined and left since the comparison report, when
+   * there is one and somebody moved. The joined names are the roster's
+   * own; the left names come from the stored report.
+   */
+  moves?: { joined: string[]; left: string[] };
   /** Whether a previous report exists to compare against. */
   hasComparison: boolean;
   /** The highest game id the rating covers. */
@@ -73,7 +86,7 @@ export async function resolveAndRateTeams(
   const withRatings = resolved.map((team) => {
     const rating: TeamRating = rateRoster(db, window, team.storePlayerIds, facts);
     const sharedGames = sharedGamesForRoster(db, window, team.storePlayerIds, gamePairs);
-    const signature = rosterSignature(team.storePlayerIds);
+    const signature = rosterSignature(team.rosterNames.map((name) => nameKeyFor(name)));
     // The comparison figure is the last report for this team that did
     // not include the games this one includes. When the games have not
     // advanced, that is this same report re-rendered, so there is no
@@ -88,6 +101,7 @@ export async function resolveAndRateTeams(
       changeSinceLastGame:
         previous === undefined ? undefined : rating.rating - previous.rating,
       rosterChanged: rosterChangedSince(db, leagueId, team.name, highWater, signature),
+      moves: movesSince(db, previous, team.rosterNames),
       hasComparison: hasPreviousReport(db, leagueId, team.name, highWater),
     };
   });
@@ -134,9 +148,45 @@ export function rosterChangedSince(
   const atCurrent = previousEntry(db, leagueId, teamName, gameHighWater + 1);
   const earlier = previousEntry(db, leagueId, teamName, gameHighWater);
   for (const entry of [atCurrent, earlier]) {
-    if (entry !== undefined && entry.rosterSignature !== currentSignature) return true;
+    if (entry !== undefined && rostersDiffer(db, currentSignature, entry.rosterSignature)) {
+      return true;
+    }
   }
   return false;
+}
+
+/**
+ * The players who joined and left since the comparison report.
+ *
+ * The joined names are the live roster's own, so a new person shows in
+ * the casing the league uses. The left names come out of the stored
+ * signature: display names where the players table knows one, the
+ * identity key where it does not, so nobody silently disappears from the
+ * list for lack of a store row.
+ */
+export function rosterMovesBetween(
+  db: Db,
+  previous: HistoryEntry,
+  currentNames: string[],
+): { joined: string[]; left: string[] } {
+  const stored = rosterFromSignature(db, previous.rosterSignature);
+  const storedKeys = new Set(stored.map((player) => nameKeyFor(player.key)));
+  const currentKeys = new Set(currentNames.map((name) => nameKeyFor(name)));
+  const joined = currentNames.filter((name) => !storedKeys.has(nameKeyFor(name)));
+  const left = stored
+    .filter((player) => !currentKeys.has(nameKeyFor(player.key)))
+    .map((player) => player.name ?? player.key);
+  return { joined, left };
+}
+
+/** The moves behind a team's comparison report, or nothing without one. */
+function movesSince(
+  db: Db,
+  previous: HistoryEntry | undefined,
+  currentNames: string[],
+): { joined: string[]; left: string[] } | undefined {
+  if (previous === undefined) return undefined;
+  return rosterMovesBetween(db, previous, currentNames);
 }
 
 /**
