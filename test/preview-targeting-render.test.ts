@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import type { TargetingSeason } from "../src/preview/targeting-metrics.js";
+import { renderTargetingPage } from "../src/preview/targeting-render.js";
+
+const season: TargetingSeason = {
+  leagueId: 21,
+  unadjusted: {
+    open: { targets: 101, opportunities: 500, per100: 20.2 },
+    women: { targets: 80, opportunities: 250, per100: 32 },
+    ratio: 1.584,
+    expectedWomenShare: 0.4,
+    openInterval: [18, 22],
+    womenInterval: [28, 36],
+    ratioInterval: [1.3, 1.9],
+  },
+  genderFlows: [
+    { thrower: "open", receiver: "open", targets: 80, expected: 70 },
+    { thrower: "open", receiver: "women", targets: 21, expected: 31 },
+    { thrower: "women", receiver: "open", targets: 19, expected: 20 },
+    { thrower: "women", receiver: "women", targets: 61, expected: 50 },
+  ],
+  skillAdjusted: {
+    open: { targets: 101, opportunities: 500, per100: 20.2 },
+    women: { targets: 80, opportunities: 250, per100: 32 },
+    ratio: 1.31,
+    expectedWomenShare: 0.4,
+    openInterval: [18, 22],
+    womenInterval: [28, 36],
+    ratioInterval: [1.1, 1.6],
+  },
+  skillBands: [
+    { band: "0-20", open: { targets: 10, opportunities: 100, per100: 10 }, women: { targets: 20, opportunities: 50, per100: 40 }, ratio: 4 },
+    { band: "20-40", open: { targets: 20, opportunities: 100, per100: 20 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.5 },
+    { band: "40-60", open: { targets: 25, opportunities: 100, per100: 25 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.2 },
+    { band: "60-80", open: { targets: 22, opportunities: 100, per100: 22 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.36 },
+    { band: "80-100", open: { targets: 24, opportunities: 100, per100: 24 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.25 },
+  ],
+  teams: [
+    {
+      team: "Hammer Time",
+      open: { targets: 50, opportunities: 250, per100: 20 },
+      women: { targets: 40, opportunities: 125, per100: 32 },
+      ratio: 1.6,
+      expectedWomenShare: 0.4,
+    },
+  ],
+  throwers: [
+    {
+      pseudonym: "P042",
+      division: "open",
+      percentile: 56,
+      asThrower: { throws: 30, womenTargets: 12, openTargets: 18, expectedWomenShare: 0.4 },
+      asReceiver: { targets: 10, opportunities: 50, per100: 20 },
+    },
+  ],
+  receivers: [
+    {
+      pseudonym: "P117",
+      division: "women",
+      percentile: 83,
+      asThrower: { throws: 0, womenTargets: 0, openTargets: 0, expectedWomenShare: null },
+      asReceiver: { targets: 30, opportunities: 100, per100: 30 },
+    },
+  ],
+  quality: {
+    completedTargets: 500,
+    droppedTargets: 10,
+    changedLineActors: 2,
+    crossLineActors: 1,
+    selfPairs: 1,
+    malformedDropPairs: 1,
+    noEligibleReceivers: 0,
+    unresolvedThrowers: 0,
+    unresolvedReceivers: 0,
+    unresolvedEligiblePlayers: 3,
+  },
+};
+
+describe("renderTargetingPage", () => {
+  const html = renderTargetingPage({ seasons: [season], generatedAt: "2026-11-30T21:00:00.000Z" });
+
+  it("titles the standalone report and opens with its scope", () => {
+    expect(html).toContain("<title>Parity targeting fairness</title>");
+    expect(html).toContain("recorded targets");
+    expect(html).toContain("not every intended throw");
+    expect(html).not.toContain("covers every intended throw");
+  });
+
+  it("prints both headlines with sample sizes and intervals", () => {
+    expect(html).toContain("Open targets per 100 opportunities");
+    expect(html).toContain("Woman targets per 100 opportunities");
+    expect(html).toContain("1.584");
+    expect(html).toContain("95% 1.3 to 1.9");
+    expect(html).toContain("1.31");
+    expect(html).toContain("101 targets");
+    expect(html).toContain("500 opportunities");
+  });
+
+  it("keeps seasons separate and teams named", () => {
+    expect(html).toContain("Season 21");
+    expect(html).toContain("Hammer Time");
+  });
+
+  it("labels anonymized players by division and relative-skill percentile", () => {
+    expect(html).toContain("P042 · Open player · 56th percentile");
+    expect(html).toContain("P117 · Woman player · 83rd percentile");
+    expect(html).not.toContain("Real Person");
+    expect(html).not.toContain("real-name-key");
+  });
+
+  it("is self-contained and interactive only through inline script", () => {
+    expect(html).not.toMatch(/<script[^>]+src/i);
+    expect(html).not.toMatch(/@import/i);
+    expect(html).not.toMatch(/https?:\/\//);
+    expect(html).toMatch(/<script>\s*\(\s*function/);
+  });
+});

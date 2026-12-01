@@ -1,0 +1,286 @@
+import { escapeXml, formatNumber } from "./charts.js";
+import { BASE_STYLE } from "./style.js";
+import type { TargetRate, TargetingData, TargetingSeason } from "./targeting-metrics.js";
+
+/**
+ * The targeting page's own additions: dense tables, filters, and the
+ * rate cards. It never introduces an external resource.
+ */
+const TARGETING_STYLE = `
+.data-table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; }
+.data-table th, .data-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 7px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.data-table th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.data-table td.num, .data-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rate-value { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.rate-sample { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.toolbar select, .toolbar button {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--paper);
+}
+.thin { color: #7a5c00; font-size: 12px; }
+.generated { font-size: 12px; color: var(--muted); }
+`;
+
+/** Every count uses the reader's locale digits, but never a decimal point. */
+function count(value: number): string {
+  return value.toLocaleString("en-CA");
+}
+
+/** Rates and shares print to one decimal; ratios keep three. */
+function decimal(value: number, places: number): string {
+  if (!Number.isFinite(value)) return "unavailable";
+  return value.toFixed(places).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+function interval([low, high]: [number | null, number | null], places = 2): string {
+  if (low === null || high === null || !Number.isFinite(low) || !Number.isFinite(high)) {
+    return "no interval";
+  }
+  return `95% ${decimal(low, places)} to ${decimal(high, places)}`;
+}
+
+function rate(rate: TargetRate): string {
+  return rate.per100 === null ? "unavailable" : decimal(rate.per100, 1);
+}
+
+function rateSample(rate: TargetRate): string {
+  return `${count(rate.targets)} targets / ${count(rate.opportunities)} opportunities`;
+}
+
+function ordinal(percentile: number): string {
+  const remainder = percentile % 100;
+  if (remainder >= 11 && remainder <= 13) return `${decimal(percentile, 0)}th`;
+  const suffix = remainder % 10 === 1 ? "st" : remainder % 10 === 2 ? "nd" : remainder % 10 === 3 ? "rd" : "th";
+  return `${decimal(percentile, 0)}${suffix}`;
+}
+
+function playerLabel(row: TargetingSeason["throwers"][number]): string {
+  const division = row.division === "open" ? "Open player" : "Woman player";
+  return `${row.pseudonym} · ${division} · ${ordinal(row.percentile)} percentile`;
+}
+
+function headlineCard(title: string, headline: TargetingSeason["unadjusted"], kind: "open" | "women" | "ratio"): string {
+  const label = kind === "open" ? "Open targets per 100 opportunities" : kind === "women" ? "Woman targets per 100 opportunities" : "Woman/Open ratio";
+  const value =
+    kind === "open" ? rate(headline.open)
+    : kind === "women" ? rate(headline.women)
+    : headline.ratio === null ? "unavailable" : decimal(headline.ratio, 3);
+  const intervalValue =
+    kind === "open" ? interval(headline.openInterval, 1)
+    : kind === "women" ? interval(headline.womenInterval, 1)
+    : interval(headline.ratioInterval, 2);
+  const sample =
+    kind === "open" ? rateSample(headline.open)
+    : kind === "women" ? rateSample(headline.women)
+    : `${rateSample(headline.women)} vs ${rateSample(headline.open)}`;
+  return `<div class="card"><h3>${escapeXml(title)}</h3><div class="rate-value">${escapeXml(value)}</div>
+    <p class="rate-sample">${escapeXml(label)} · ${escapeXml(intervalValue)}<br>${escapeXml(sample)}</p></div>`;
+}
+
+function table(headers: string[], rows: string[], attributes = ""): string {
+  const head = headers.map((header, index) => `<th${index > 0 ? ' class="num"' : ""} data-sort>${escapeXml(header)}</th>`).join("");
+  return `<table class="data-table" ${attributes}><thead><tr>${head}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+}
+
+function seasonSection(season: TargetingSeason): string {
+  const headlineCards = [
+    headlineCard("Equal targeting", season.unadjusted, "open"),
+    headlineCard("Equal targeting", season.unadjusted, "women"),
+    headlineCard("Equal targeting ratio", season.unadjusted, "ratio"),
+    headlineCard("Similar-skill ratio", season.skillAdjusted, "ratio"),
+  ].join("");
+
+  const flows = season.genderFlows.map(
+    (flow) =>
+      `<tr><td>${flow.thrower === "open" ? "Open" : "Woman"}</td><td>${flow.receiver === "open" ? "Open" : "Woman"}</td>
+       <td class="num">${count(flow.targets)}</td><td class="num">${decimal(flow.expected, 2)}</td></tr>`,
+  );
+
+  const bands = season.skillBands.map(
+    (band) =>
+      `<tr><td>${escapeXml(band.band)}</td>
+       <td class="num">${rate(band.open)}</td><td class="num">${escapeXml(rateSample(band.open))}</td>
+       <td class="num">${rate(band.women)}</td><td class="num">${escapeXml(rateSample(band.women))}</td>
+       <td class="num">${band.ratio === null ? "unavailable" : decimal(band.ratio, 3)}</td></tr>`,
+  );
+
+  const teams = season.teams.map(
+    (team) =>
+      `<tr><td>${escapeXml(team.team)}</td>
+       <td class="num">${rate(team.open)}</td><td class="num">${escapeXml(rateSample(team.open))}</td>
+       <td class="num">${rate(team.women)}</td><td class="num">${escapeXml(rateSample(team.women))}</td>
+       <td class="num">${team.ratio === null ? "unavailable" : decimal(team.ratio, 3)}</td>
+       <td class="num">${team.expectedWomenShare === null ? "unavailable" : decimal(team.expectedWomenShare, 3)}</td></tr>`,
+  );
+
+  const playerRow = (row: TargetingSeason["throwers"][number], tableId: string): string => `
+    <tr data-division="${row.division}" data-percentile="${row.percentile}">
+      <td>${escapeXml(playerLabel(row))}</td>
+      <td class="num">${row.asReceiver.targets}</td>
+      <td class="num">${row.asReceiver.opportunities}</td>
+      <td class="num">${rate(row.asReceiver)}</td>
+      <td class="num">${row.asThrower.throws}</td>
+      <td class="num">${row.asThrower.womenTargets}</td>
+      <td class="num">${row.asThrower.openTargets}</td>
+      <td class="num">${row.asThrower.expectedWomenShare === null ? "unavailable" : decimal(row.asThrower.expectedWomenShare, 3)}</td>
+      <td class="num">${row.percentile.toFixed(0)}</td>
+      <td>${row.asReceiver.opportunities < 20 || row.asThrower.throws < 20 ? '<span class="thin">small sample</span>' : ""}</td>
+    </tr>`;
+
+  const quality = season.quality;
+  const qualityRows = [
+    ["Completed targets", count(quality.completedTargets)],
+    ["Counted dropped targets", count(quality.droppedTargets)],
+    ["Line-changed actors excluded", count(quality.changedLineActors)],
+    ["Cross-line actors excluded", count(quality.crossLineActors)],
+    ["Self-pairs excluded", count(quality.selfPairs)],
+    ["Malformed drop pairs excluded", count(quality.malformedDropPairs)],
+    ["Lines with no eligible receiver excluded", count(quality.noEligibleReceivers)],
+    ["Unknown throwers excluded", count(quality.unresolvedThrowers)],
+    ["Unknown receivers excluded", count(quality.unresolvedReceivers)],
+    ["Unknown eligible players without opportunities", count(quality.unresolvedEligiblePlayers)],
+  ].map(([label, value]) => `<tr><td>${escapeXml(label)}</td><td class="num">${escapeXml(value)}</td></tr>`);
+
+  return `<section class="panel" id="panel-league-${season.leagueId}" hidden>
+    <h2>Season ${season.leagueId}</h2>
+    <div class="cards">${headlineCards}</div>
+    <h3>Gender flows</h3>
+    ${table(["Thrower", "Receiver", "Targets", "Expected targets"], flows)}
+    <h3>Relative-skill bands</h3>
+    ${table(["Band", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio"], bands)}
+    <h3>Teams</h3>
+    ${table(["Team", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio", "Expected woman share"], teams)}
+    <h3>Throwers</h3>
+    <div class="toolbar"><label for="filter-throwers-${season.leagueId}">Show</label>
+      <select id="filter-throwers-${season.leagueId}" data-filter-table="throwers-${season.leagueId}">
+        <option value="">All</option><option value="open">Open</option><option value="women">Women</option>
+      </select></div>
+    ${table(["Player", "Targets", "Opportunities", "Rate", "Throws", "To women", "To Open", "Expected woman share", "Percentile", "Sample"], season.throwers.map((row) => playerRow(row, `throwers-${season.leagueId}`)), `data-table-id="throwers-${season.leagueId}"`)}
+    <h3>Receivers</h3>
+    <div class="toolbar"><label for="filter-receivers-${season.leagueId}">Show</label>
+      <select id="filter-receivers-${season.leagueId}" data-filter-table="receivers-${season.leagueId}">
+        <option value="">All</option><option value="open">Open</option><option value="women">Women</option>
+      </select></div>
+    ${table(["Player", "Targets", "Opportunities", "Rate", "Throws", "To women", "To Open", "Expected woman share", "Percentile", "Sample"], season.receivers.map((row) => playerRow(row, `receivers-${season.leagueId}`)), `data-table-id="receivers-${season.leagueId}"`)}
+    <h3>Data quality</h3>
+    ${table(["Check", "Count"], qualityRows)}
+  </section>`;
+}
+
+/**
+ * Render the whole targeting-fairness page. The data is already anonymous;
+ * the renderer's job is to make the two headline answers unmissable and to
+ * keep every number beside its sample size.
+ */
+export function renderTargetingPage(data: TargetingData & { generatedAt: string }): string {
+  const seasons = data.seasons;
+  const tabs = seasons
+    .map(
+      (season) =>
+        `<button type="button" class="tab" data-target="panel-league-${season.leagueId}" aria-selected="false">Season ${season.leagueId}</button>`,
+    )
+    .join("");
+  const sections = seasons.map(seasonSection).join("\n");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parity targeting fairness</title>
+<style>${BASE_STYLE}${TARGETING_STYLE}</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Parity targeting fairness</h1>
+  <p class="lede muted">Are Women targeted as often as Open players, overall and at similar relative skill?</p>
+  <p class="lede muted">This report measures recorded targets, not every intended throw. Throwaways have no
+  recorded receiver, so they are excluded. Rates are targets per 100 opportunities, where every other
+  eligible player on the thrower's line gets one opportunity. Skill uses career salary per point,
+  percentile-ranked separately within Open and Women among players active in that season.</p>
+  <p class="small muted">Generated ${escapeXml(data.generatedAt)}. Intervals resample whole games 1,000 times.
+  Rows marked small sample have fewer than 20 throws or opportunities.</p>
+</header>
+<nav class="tabbar">${tabs}</nav>
+${sections}
+</div>
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tabbar .tab"));
+  function activate(id) {
+    var target = document.getElementById(id);
+    if (target === null) return;
+    var panels = Array.prototype.slice.call(document.querySelectorAll(".panel"));
+    for (var i = 0; i < panels.length; i++) panels[i].hidden = panels[i] !== target;
+    for (var j = 0; j < tabs.length; j++) {
+      tabs[j].setAttribute("aria-selected", String(tabs[j].dataset.target === target.id));
+    }
+  }
+  function fromHash() {
+    var id = decodeURIComponent(window.location.hash.slice(1));
+    activate(id === "" ? (tabs[0] ? tabs[0].dataset.target : "") : id);
+  }
+  for (var k = 0; k < tabs.length; k++) {
+    tabs[k].addEventListener("click", function () {
+      window.location.hash = this.dataset.target;
+    });
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+
+  Array.prototype.slice.call(document.querySelectorAll("[data-filter-table]")).forEach(function (select) {
+    select.addEventListener("change", function () {
+      var table = document.querySelector('[data-table-id="' + select.dataset.filterTable + '"]');
+      if (table === null) return;
+      Array.prototype.slice.call(table.querySelectorAll("tbody tr")).forEach(function (row) {
+        row.hidden = select.value !== "" && row.dataset.division !== select.value;
+      });
+    });
+  });
+
+  Array.prototype.slice.call(document.querySelectorAll("th[data-sort]")).forEach(function (header) {
+    header.addEventListener("click", function () {
+      var table = header.closest("table");
+      if (table === null) return;
+      var body = table.querySelector("tbody");
+      if (body === null) return;
+      var headers = Array.prototype.slice.call(header.parentNode.children);
+      var column = headers.indexOf(header);
+      var ascending = header.dataset.order !== "asc";
+      Array.prototype.slice.call(body.querySelectorAll("tr")).sort(function (a, b) {
+        var left = a.children[column].textContent.trim();
+        var right = b.children[column].textContent.trim();
+        var asNumber = Number(left.replace(/[^0-9.-]/g, ""));
+        var bsNumber = Number(right.replace(/[^0-9.-]/g, ""));
+        if (!Number.isNaN(asNumber) && !Number.isNaN(bsNumber)) {
+          return ascending ? asNumber - bsNumber : bsNumber - asNumber;
+        }
+        return ascending ? left.localeCompare(right) : right.localeCompare(left);
+      }).forEach(function (row) { body.appendChild(row); });
+      header.dataset.order = ascending ? "asc" : "desc";
+    });
+  });
+})();
+</script>
+</body>
+</html>
+`;
+}
