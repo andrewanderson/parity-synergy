@@ -70,12 +70,18 @@ describe("buildSite", () => {
         leagueId: 7,
         siteDir: dir,
         source: rosterSource(),
+        identities: new Map(),
       });
       expect(result.week).toBe(3);
       expect(result.teamCount).toBe(2);
       const html = await readFile(path.join(dir, "7", "week3.html"), "utf8");
       expect(html).toContain("Parity synergy pre-game analysis: league 7, week 3");
       expect(html).toContain("Team Alpha");
+      const targeting = await readFile(result.targetingPath, "utf8");
+      expect(targeting).toContain("<title>Parity targeting fairness</title>");
+      expect(targeting).toContain("Season 7");
+      const landing = await readFile(path.join(dir, "index.html"), "utf8");
+      expect(landing).toContain('href="targeting-fairness.html"');
       db.close();
     } finally {
       await rm(dir, { recursive: true, force: true });

@@ -545,6 +545,7 @@ async function cmdPreview(parsed: ParsedArgs, deps: ResolvedDeps, out: string[])
   out.push(`base url: ${baseUrl}`);
   out.push(`league: ${leagueId}`);
   out.push(`wrote ${result.teamCount} teams to ${result.weekPagePath} (${result.byteLength} bytes)`);
+  out.push(`targeting: ${result.targetingPath} (${result.targetingByteLength} bytes)`);
   out.push(`landing: ${result.landingPath}`);
   // The history is the report's memory: it says whether this run
   // recorded a new figure or just re-rendered.

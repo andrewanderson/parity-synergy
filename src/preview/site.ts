@@ -1,8 +1,12 @@
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { PlayerIdentityMap } from "parity-mcp/data/identity";
+import { loadPlayerIdentities } from "parity-mcp/data/identity";
 import { buildReport } from "./index.js";
 import type { DataSource } from "parity-mcp/data/source";
 import type { Db } from "../store/db.js";
+import { buildTargetingData } from "./targeting-metrics.js";
+import { renderTargetingPage } from "./targeting-render.js";
 
 /**
  * Build the report and write it into the site: the league's page under
@@ -21,12 +25,16 @@ export async function buildSite(options: {
   siteDir: string;
   /** A roster source the caller supplies; the live API when absent. */
   source?: DataSource;
+  /** The identity overlay; the shared parity-data file when absent. */
+  identities?: PlayerIdentityMap;
 }): Promise<{
   weekPagePath: string;
   landingPath: string;
+  targetingPath: string;
   week: number;
   teamCount: number;
   byteLength: number;
+  targetingByteLength: number;
   recorded: "season_opening" | "ingest" | "unchanged";
 }> {
   const report = await buildReport(options);
@@ -35,15 +43,25 @@ export async function buildSite(options: {
   const weekPagePath = path.join(leagueDir, `week${report.week}.html`);
   await writeFile(weekPagePath, report.html, "utf8");
 
+  const identities = options.identities ?? loadPlayerIdentities();
+  const targetingHtml = renderTargetingPage({
+    ...buildTargetingData(options.db, identities),
+    generatedAt: new Date().toISOString(),
+  });
+  const targetingPath = path.join(options.siteDir, "targeting-fairness.html");
+  await writeFile(targetingPath, targetingHtml, "utf8");
+
   const landingPath = path.join(options.siteDir, "index.html");
   await writeFile(landingPath, await landingPage(options.siteDir), "utf8");
 
   return {
     weekPagePath,
     landingPath,
+    targetingPath,
     week: report.week,
     teamCount: report.teamCount,
     byteLength: Buffer.byteLength(report.html, "utf8"),
+    targetingByteLength: Buffer.byteLength(targetingHtml, "utf8"),
     recorded: report.recorded,
   };
 }
@@ -119,6 +137,8 @@ async function landingPage(siteDir: string): Promise<string> {
     leagues.length === 0
       ? `<p class="muted">No reports yet.</p>`
       : sections;
+  const feature = `<p class="feature"><a href="targeting-fairness.html">Targeting fairness</a>
+   <span class="date">Open and Women target rates by season</span></p>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -142,6 +162,7 @@ h2 { font-size: 17px; margin: 28px 0 6px; padding-top: 12px; border-top: 2px sol
 ul { list-style: none; margin: 6px 0; padding: 0; }
 li { margin: 4px 0; }
 .date { color: #5d5d59; font-size: 13px; margin-left: 8px; }
+.feature { border: 1px solid #1b1b1a; border-radius: 8px; padding: 10px 12px; background: #ffffff; }
 </style>
 </head>
 <body>
@@ -149,6 +170,7 @@ li { margin: 4px 0; }
 <h1>Parity synergy reports</h1>
 <p class="muted">Pick a league, then a week. Each page is the pre-game analysis as it stood
 when it was generated.</p>
+${feature}
 ${body}
 </div>
 </body>
