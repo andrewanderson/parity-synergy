@@ -4,8 +4,12 @@ import { openDb, type Db } from "../../src/store/db.js";
 export type FixtureAppearance = {
   /** The player's name. */
   player: string;
-  /** The salary rules on this appearance. They sum to the appearance's salary. */
-  rules: [rule: string, amount: number][];
+  /**
+   * The salary rules on this appearance. They sum to the appearance's
+   * salary. The optional third element is the ledger's event index; tests
+   * that reconstruct events set it, while plain salary tests leave it off.
+   */
+  rules: [rule: string, amount: number, eventIndex?: number][];
   /** True when the player changed line on this point. */
   changedLine?: boolean;
 };
@@ -56,6 +60,10 @@ export function buildFixtureStore(games: FixtureGame[]): Db {
   const insertRule = db.prepare(
     "INSERT INTO salary_rule (point_id, player_id, rule_name, amount) VALUES (?, ?, ?, ?)",
   );
+  const insertComponent = db.prepare(
+    `INSERT INTO salary_components (point_id, player_id, rule_name, amount, event_index)
+     VALUES (?, ?, ?, ?, ?)`,
+  );
 
   const playerIds = new Map<string, number>();
   let nextPlayerId = 1;
@@ -80,7 +88,10 @@ export function buildFixtureStore(games: FixtureGame[]): Db {
       insertAppearance.run(pointId, id, line, appearance.changedLine === true ? 1 : 0);
       const total = appearance.rules.reduce((sum, [, amount]) => sum + amount, 0);
       insertMetric.run(pointId, id, total);
-      for (const [rule, amount] of appearance.rules) insertRule.run(pointId, id, rule, amount);
+      for (const [rule, amount, eventIndex] of appearance.rules) {
+        insertRule.run(pointId, id, rule, amount);
+        insertComponent.run(pointId, id, rule, amount, eventIndex ?? null);
+      }
     };
 
     for (const game of games) {
