@@ -1,0 +1,203 @@
+import { describe, expect, it } from "vitest";
+import type { PlayerIdentityMap } from "parity-mcp/data/identity";
+import { buildFixtureStore, type FixtureGame } from "./fixtures/fixture-store.js";
+import { targetFacts, type TargetingFacts } from "../src/preview/targeting-facts.js";
+import { buildTargetingSeason } from "../src/preview/targeting-metrics.js";
+
+function identityMap(entries: Array<[name: string, division: "open" | "women"]>): PlayerIdentityMap {
+  return new Map(
+    entries.map(([name, division]) => [
+      name.toLowerCase(),
+      { canonical: name.toLowerCase(), division, status: "confirmed" },
+    ]),
+  );
+}
+
+const RATE_GAMES: FixtureGame[] = [
+  {
+    league: 9,
+    week: 1,
+    points: [
+      {
+        offense: [
+          { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+          { player: "ReceiverW", rules: [["CATCH", 500, 0]] },
+          { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+          { player: "OpenPeer2", rules: [["HOLD", 1000, 2]] },
+        ],
+        defense: [],
+      },
+      {
+        offense: [
+          { player: "Thrower", rules: [["THREW_DROP", -1000, 0]] },
+          { player: "ReceiverW2", rules: [["DROP", -4000, 1]] },
+          { player: "OpenPeer", rules: [["HOLD", 1000, 2]] },
+        ],
+        defense: [],
+      },
+      {
+        offense: [
+          { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+          { player: "OpenPeer", rules: [["CATCH", 500, 0]] },
+          { player: "ReceiverW2", rules: [] },
+        ],
+        defense: [],
+      },
+    ],
+  },
+];
+
+const RATE_DIVISIONS: Array<[string, "open" | "women"]> = [
+  ["Thrower", "open"],
+  ["ReceiverW", "women"],
+  ["ReceiverW2", "women"],
+  ["OpenPeer", "open"],
+  ["OpenPeer2", "open"],
+];
+
+describe("buildTargetingSeason", () => {
+  it("computes rates from each division's own opportunities", () => {
+    const db = buildFixtureStore(RATE_GAMES);
+    for (const [name, division] of RATE_DIVISIONS) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const facts = targetFacts(db, identityMap(RATE_DIVISIONS));
+    const season = buildTargetingSeason(db, 9, facts, identityMap(RATE_DIVISIONS));
+
+    expect(season.unadjusted.open).toEqual({ targets: 1, opportunities: 4, per100: 25 });
+    expect(season.unadjusted.women.targets).toBe(2);
+    expect(season.unadjusted.women.opportunities).toBe(3);
+    expect(season.unadjusted.women.per100).toBeCloseTo(66.6667, 4);
+    expect(season.unadjusted.ratio).toBeCloseTo(2.6667, 4);
+    expect(season.unadjusted.expectedWomenShare).toBeCloseTo(4 / 9, 4);
+
+    expect(season.genderFlows).toHaveLength(4);
+    expect(season.genderFlows[0]).toMatchObject({ thrower: "open", receiver: "open", targets: 1 });
+    expect(season.genderFlows[0]!.expected).toBeCloseTo(5 / 3, 6);
+    expect(season.genderFlows[1]).toMatchObject({ thrower: "open", receiver: "women", targets: 2 });
+    expect(season.genderFlows[1]!.expected).toBeCloseTo(4 / 3, 6);
+    expect(season.genderFlows[2]).toEqual({ thrower: "women", receiver: "open", targets: 0, expected: 0 });
+    expect(season.genderFlows[3]).toEqual({ thrower: "women", receiver: "women", targets: 0, expected: 0 });
+    db.close();
+  });
+
+  it("aggregates aliases before ranking salary per point", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Alias A", rules: [] },
+              { player: "Alias One", rules: [] },
+              { player: "Plain Woman", rules: [] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    const baseline = db.prepare(
+      "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', ?, ?, ?)",
+    );
+    const idFor = (name: string): number =>
+      db.prepare("SELECT player_id FROM players WHERE name = ?").pluck().get(name) as number;
+    baseline.run(idFor("Alias A"), 1, 900, 900);
+    baseline.run(idFor("Alias One"), 1, 1000, 1000);
+    baseline.run(idFor("Plain Woman"), 1, 500, 500);
+    db.prepare("UPDATE players SET division = 'women'").run();
+
+    const identities = identityMap([
+      ["Alias A", "women"],
+      ["Alias One", "women"],
+      ["Plain Woman", "women"],
+    ]);
+    identities.set("alias a", { canonical: "alias one", division: "women", status: "confirmed" });
+    identities.set("alias one", { canonical: "alias one", division: "women", status: "confirmed" });
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    const alias = season.receivers.find((row) => row.pseudonym === "P001");
+    expect(alias).toBeDefined();
+    expect(alias!.percentile).toBe(75);
+    expect(season.receivers.find((row) => row.pseudonym === "P002")!.percentile).toBe(25);
+    db.close();
+  });
+
+  it("weights band ratios by the combined opportunities in each band", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              ...["Open1", "Open2", "Open3", "Open4", "Open5"].map((player) => ({ player, rules: [] })),
+              ...["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].map((player) => ({ player, rules: [] })),
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    const idFor = (name: string): number =>
+      db.prepare("SELECT player_id FROM players WHERE name = ?").pluck().get(name) as number;
+    const baseline = db.prepare(
+      "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', 1, ?, ?)",
+    );
+    for (const [index, name] of ["Open1", "Open2", "Open3", "Open4", "Open5"].entries()) {
+      baseline.run(idFor(name), (index + 1) * 100, (index + 1) * 100);
+    }
+    for (const [index, name] of ["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].entries()) {
+      baseline.run(idFor(name), (index + 1) * 100, (index + 1) * 100);
+    }
+    db.prepare("UPDATE players SET division = 'open' WHERE name LIKE 'Open%'").run();
+    db.prepare("UPDATE players SET division = 'women' WHERE name LIKE 'Woman%'").run();
+
+    const divisions = [
+      ...["Open1", "Open2", "Open3", "Open4", "Open5"].map((name): [string, "open" | "women"] => [name, "open"]),
+      ...["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].map((name): [string, "open" | "women"] => [name, "women"]),
+    ];
+    const identities = identityMap(divisions);
+    const events = [
+      ["Woman1", ["Open2", "Woman1"]],
+      ["Open2", ["Open2", "Woman2"]],
+      ["Woman2", ["Open3", "Woman2"]],
+      ["Open3", ["Open3", "Woman3"]],
+      ["Woman3", ["Open4", "Woman3"]],
+      ["Open4", ["Open4", "Woman4"]],
+      ["Woman4", ["Open5", "Woman4"]],
+      ["Open5", ["Open5", "Woman5"]],
+      ["Woman5", ["Open1", "Woman5"]],
+      ["Open1", ["Open1", "Woman1"]],
+      ["Woman2", ["Open2", "Woman2"]],
+    ].map(([receiver, eligible], index) => ({
+      gameId: 1,
+      leagueId: 9,
+      pointId: index + 1,
+      eventIndex: index,
+      line: "offense" as const,
+      throwerId: idFor("Open1"),
+      receiverId: idFor(receiver),
+      eligibleIds: eligible.map(idFor),
+    }));
+    const facts: TargetingFacts = {
+      events,
+      quality: {
+        completedTargets: 0,
+        droppedTargets: 0,
+        changedLineActors: 0,
+        crossLineActors: 0,
+        selfPairs: 0,
+        malformedDropPairs: 0,
+        noEligibleReceivers: 0,
+        unresolvedThrowers: 0,
+        unresolvedReceivers: 0,
+        unresolvedEligiblePlayers: 0,
+      },
+    };
+    const season = buildTargetingSeason(db, 9, facts, identities);
+    expect(season.unadjusted.ratio).toBeCloseTo(1.2, 4);
+    expect(season.skillAdjusted.ratio).toBeCloseTo(28 / 22, 4);
+    db.close();
+  });
+});

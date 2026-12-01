@@ -52,7 +52,8 @@ type PlayerRow = {
   division: PlayerDivision | null;
 };
 
-type PlayerIdentity = {
+/** One store player resolved through the overlay, then the store's division. */
+export type PlayerIdentityFacts = {
   playerId: number;
   division: PlayerDivision | null;
   canonicalKey: string;
@@ -118,6 +119,27 @@ const DROPPED_TARGET_SQL = `
 `;
 
 /**
+ * Resolve every store player through the overlay first, then the store's
+ * own division. Shared with the metrics layer so one report cannot mix two
+ * identity rules.
+ */
+export function identityFacts(db: Db, identities: PlayerIdentityMap): Map<number, PlayerIdentityFacts> {
+  const resolved = new Map<number, PlayerIdentityFacts>();
+  const players = db
+    .prepare("SELECT player_id, name_key, division FROM players ORDER BY player_id")
+    .all() as PlayerRow[];
+  for (const player of players) {
+    const overlay = identities.get(player.name_key);
+    resolved.set(player.player_id, {
+      playerId: player.player_id,
+      division: overlay?.division ?? player.division ?? null,
+      canonicalKey: overlay?.canonical ?? player.name_key,
+    });
+  }
+  return resolved;
+}
+
+/**
  * Extract the store's recorded targets and the eligibility around each one.
  *
  * A dropped pass is counted only when the `THREW_DROP` and the next `DROP`
@@ -129,18 +151,7 @@ const DROPPED_TARGET_SQL = `
  */
 export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFacts {
   const quality = emptyQuality();
-  const players = db
-    .prepare("SELECT player_id, name_key, division FROM players ORDER BY player_id")
-    .all() as PlayerRow[];
-  const identityByPlayer = new Map<number, PlayerIdentity>();
-  for (const player of players) {
-    const overlay = identities.get(player.name_key);
-    identityByPlayer.set(player.player_id, {
-      playerId: player.player_id,
-      division: overlay?.division ?? player.division ?? null,
-      canonicalKey: overlay?.canonical ?? player.name_key,
-    });
-  }
+  const identityByPlayer = identityFacts(db, identities);
 
   const pointLines = new Map<number, PointLine>();
   const appearances = db
