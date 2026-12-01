@@ -49,17 +49,24 @@ const season: TargetingSeason = {
       pseudonym: "P042",
       division: "open",
       percentile: 56,
-      asThrower: { throws: 30, womenTargets: 12, openTargets: 18, expectedWomenShare: 0.4 },
-      asReceiver: { targets: 10, opportunities: 50, per100: 20 },
+      throws: 30,
+      womenTargets: 12,
+      openTargets: 18,
+      expectedWomenShare: 0.4,
     },
   ],
   receivers: [
     {
       pseudonym: "P117",
       division: "women",
-      percentile: 83,
-      asThrower: { throws: 0, womenTargets: 0, openTargets: 0, expectedWomenShare: null },
+      percentile: 83.33333333333334,
       asReceiver: { targets: 30, opportunities: 100, per100: 30 },
+    },
+    {
+      pseudonym: "P118",
+      division: "women",
+      percentile: 21,
+      asReceiver: { targets: 1, opportunities: 5, per100: 20 },
     },
   ],
   quality: {
@@ -73,6 +80,7 @@ const season: TargetingSeason = {
     unresolvedThrowers: 0,
     unresolvedReceivers: 0,
     unresolvedEligiblePlayers: 3,
+    tentativeIdentities: 1,
   },
 };
 
@@ -94,6 +102,8 @@ describe("renderTargetingPage", () => {
     expect(html).toContain("1.31");
     expect(html).toContain("101 targets");
     expect(html).toContain("500 opportunities");
+    expect(html).toContain("Expected woman share");
+    expect(html).toContain("0.4");
   });
 
   it("keeps seasons separate and teams named", () => {
@@ -104,8 +114,33 @@ describe("renderTargetingPage", () => {
   it("labels anonymized players by division and relative-skill percentile", () => {
     expect(html).toContain("P042 · Open player · 56th percentile");
     expect(html).toContain("P117 · Woman player · 83rd percentile");
+    expect(html).not.toContain("83th percentile");
+    expect(html).not.toContain("21th percentile");
     expect(html).not.toContain("Real Person");
     expect(html).not.toContain("real-name-key");
+  });
+
+  it("keeps thrower and receiver samples separate", () => {
+    const throwerHead = html.indexOf("<h3>Throwers</h3>");
+    const receiverHead = html.indexOf("<h3>Receivers</h3>");
+    expect(throwerHead).toBeGreaterThan(-1);
+    expect(receiverHead).toBeGreaterThan(throwerHead);
+    expect(html.slice(throwerHead, receiverHead)).toContain("Throws");
+    expect(html.slice(throwerHead, receiverHead)).not.toContain("Opportunities</th>");
+    expect(html.slice(receiverHead)).toContain("Opportunities</th>");
+    expect(html.slice(receiverHead)).toContain("Rate</th>");
+  });
+
+  it("discloses tentative overlay identities and season-scoped quality", () => {
+    expect(html).toContain("Tentative overlay identities in this season");
+    expect(html).toContain("Completed targets");
+  });
+
+  it("sorts from explicit numeric values and never treats unavailable as zero", () => {
+    expect(html).toContain('data-sort-value="100"');
+    expect(html).toContain('data-sort-value=""');
+    expect(html).toContain("function parseSortValue");
+    expect(html).toContain('text === ""');
   });
 
   it("is self-contained and interactive only through inline script", () => {

@@ -28,16 +28,20 @@ export type TargetingHeadline = {
   ratioInterval: [number | null, number | null];
 };
 
-export type PlayerTargetingRow = {
+export type ThrowerTargetingRow = {
   pseudonym: string;
   division: PlayerDivision;
   percentile: number;
-  asThrower: {
-    throws: number;
-    womenTargets: number;
-    openTargets: number;
-    expectedWomenShare: number | null;
-  };
+  throws: number;
+  womenTargets: number;
+  openTargets: number;
+  expectedWomenShare: number | null;
+};
+
+export type ReceiverTargetingRow = {
+  pseudonym: string;
+  division: PlayerDivision;
+  percentile: number;
   asReceiver: TargetRate;
 };
 
@@ -64,8 +68,8 @@ export type TargetingSeason = {
     ratio: number | null;
     expectedWomenShare: number | null;
   }>;
-  throwers: PlayerTargetingRow[];
-  receivers: PlayerTargetingRow[];
+  throwers: ThrowerTargetingRow[];
+  receivers: ReceiverTargetingRow[];
   quality: TargetingFacts["quality"];
 };
 
@@ -203,7 +207,7 @@ function activeGroups(
        FROM appearances a
        JOIN points p ON p.point_id = a.point_id
        JOIN games g ON g.game_id = p.game_id
-       WHERE g.league_id = ?`,
+       WHERE g.league_id = ? AND a.line_changed = 0`,
     )
     .all(leagueId) as Array<{ player_id: number }>;
   const active = new Map<string, IdentityGroup>();
@@ -338,7 +342,7 @@ function genderFlowsForEvents(
   });
 }
 
-function pointTeams(db: Db, leagueId: number): Map<number, string | null> {
+function pointTeams(db: Db, leagueId: number): Map<number, { offense: string | null; defense: string | null }> {
   const rows = db
     .prepare(
       `SELECT p.point_id AS point_id, p.offense_team AS offense_team, p.defense_team AS defense_team
@@ -351,7 +355,7 @@ function pointTeams(db: Db, leagueId: number): Map<number, string | null> {
     offense_team: string | null;
     defense_team: string | null;
   }>;
-  return new Map(rows.map((row) => [row.point_id, row.offense_team ?? row.defense_team]));
+  return new Map(rows.map((row) => [row.point_id, { offense: row.offense_team, defense: row.defense_team }]));
 }
 
 function teamBreakdown(
@@ -371,7 +375,8 @@ function teamBreakdown(
     }
   >();
   for (const event of events) {
-    const team = teams.get(event.pointId);
+    const pointTeam = teams.get(event.pointId);
+    const team = event.line === "offense" ? pointTeam?.offense : pointTeam?.defense;
     if (team === undefined || team === null) continue;
     let accumulator = byTeam.get(team);
     if (accumulator === undefined) {
@@ -411,7 +416,7 @@ function playerRows(
   facts: Map<number, PlayerIdentityFacts>,
   labels: Map<string, string>,
   percentiles: Map<string, number>,
-): TargetingSeason["throwers"] {
+): { throwers: ThrowerTargetingRow[]; receivers: ReceiverTargetingRow[] } {
   type ThrowerAccumulator = {
     throws: number;
     womenTargets: number;
@@ -451,21 +456,37 @@ function playerRows(
       receiverOpportunities.get(identity.canonicalKey)!.opportunities += 1;
     }
   }
-  return [...active.entries()].map(([canonicalKey, group]) => {
+
+  const throwerRows: ThrowerTargetingRow[] = [];
+  const receiverRows: ReceiverTargetingRow[] = [];
+  for (const [canonicalKey, group] of active) {
     const thrower = throwers.get(canonicalKey)!;
-    return {
-      pseudonym: labels.get(canonicalKey) ?? canonicalKey,
-      division: group.division,
-      percentile: percentiles.get(canonicalKey) ?? 50,
-      asThrower: {
+    if (thrower.throws > 0) {
+      throwerRows.push({
+        pseudonym: labels.get(canonicalKey) ?? canonicalKey,
+        division: group.division,
+        percentile: percentiles.get(canonicalKey) ?? 50,
         throws: thrower.throws,
         womenTargets: thrower.womenTargets,
         openTargets: thrower.openTargets,
-        expectedWomenShare: thrower.throws > 0 ? thrower.expectedWomen / thrower.throws : null,
-      },
-      asReceiver: rateFrom(receiverOpportunities.get(canonicalKey)!),
-    };
-  });
+        expectedWomenShare: thrower.expectedWomen / thrower.throws,
+      });
+    }
+    const receiver = receiverOpportunities.get(canonicalKey)!;
+    if (receiver.opportunities > 0) {
+      receiverRows.push({
+        pseudonym: labels.get(canonicalKey) ?? canonicalKey,
+        division: group.division,
+        percentile: percentiles.get(canonicalKey) ?? 50,
+        asReceiver: rateFrom(receiver),
+      });
+    }
+  }
+  const bySample = (a: { pseudonym: string }, b: { pseudonym: string }): number =>
+    a.pseudonym.localeCompare(b.pseudonym);
+  throwerRows.sort(bySample);
+  receiverRows.sort(bySample);
+  return { throwers: throwerRows, receivers: receiverRows };
 }
 
 type BandAccumulator = Map<PlayerDivision, Map<SkillBandIndex, RateAccumulator>>;
@@ -698,8 +719,7 @@ export function buildTargetingSeason(
     ratioInterval: intervals.skillRatioInterval,
   };
 
-  const rows = playerRows(events, active, identityByPlayer, labels, percentiles);
-  return {
+  const rows = playerRows(events, active, identityByPlayer, labels, percentiles);  return {
     leagueId,
     unadjusted: {
       ...unadjustedCore,
@@ -711,9 +731,9 @@ export function buildTargetingSeason(
     skillAdjusted,
     skillBands: bands.bands,
     teams: teamBreakdown(db, leagueId, events, identityByPlayer),
-    throwers: rows,
-    receivers: rows,
-    quality: facts.quality,
+    throwers: rows.throwers,
+    receivers: rows.receivers,
+    quality: facts.qualityByLeague.get(leagueId) ?? facts.quality,
   };
 }
 

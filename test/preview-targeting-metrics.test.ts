@@ -13,6 +13,10 @@ function identityMap(entries: Array<[name: string, division: "open" | "women"]>)
   );
 }
 
+function idFor(db: ReturnType<typeof buildFixtureStore>, name: string): number {
+  return db.prepare("SELECT player_id FROM players WHERE name = ?").pluck().get(name) as number;
+}
+
 const RATE_GAMES: FixtureGame[] = [
   {
     league: 9,
@@ -81,6 +85,186 @@ describe("buildTargetingSeason", () => {
     db.close();
   });
 
+  it("uses the thrower's recorded line to name the team", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "O1", rules: [] },
+              { player: "O2", rules: [] },
+            ],
+            defense: [
+              { player: "D1", rules: [] },
+              { player: "D2", rules: [] },
+            ],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE players SET division = 'open' WHERE name LIKE 'O%'").run();
+    db.prepare("UPDATE players SET division = 'women' WHERE name LIKE 'D%'").run();
+    const identities = identityMap([
+      ["O1", "open"],
+      ["O2", "open"],
+      ["D1", "women"],
+      ["D2", "women"],
+    ]);
+    const facts: TargetingFacts = {
+      events: [
+        {
+          gameId: 1,
+          leagueId: 9,
+          pointId: 1,
+          eventIndex: 0,
+          line: "defense",
+          throwerId: idFor(db, "D1"),
+          receiverId: idFor(db, "D2"),
+          eligibleIds: [idFor(db, "D2")],
+        },
+      ],
+      quality: {
+        completedTargets: 0,
+        droppedTargets: 0,
+        changedLineActors: 0,
+        crossLineActors: 0,
+        selfPairs: 0,
+        malformedDropPairs: 0,
+        noEligibleReceivers: 0,
+        unresolvedThrowers: 0,
+        unresolvedReceivers: 0,
+        unresolvedEligiblePlayers: 0,
+        tentativeIdentities: 0,
+      },
+      qualityByLeague: new Map(),
+    };
+    const season = buildTargetingSeason(db, 9, facts, identities);
+    expect(season.teams[0]!.team).toBe("Away");
+    db.close();
+  });
+
+  it("does not rank or list a line_changed-only appearance", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "Receiver", rules: [["CATCH", 500, 0]] },
+              { player: "ChangedOnly", rules: [["HOLD", 1000, 1]], changedLine: true },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    for (const [name, division] of [
+      ["Thrower", "open"],
+      ["Receiver", "women"],
+      ["ChangedOnly", "open"],
+    ] as const) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap([
+      ["Thrower", "open"],
+      ["Receiver", "women"],
+      ["ChangedOnly", "open"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    expect(season.receivers.every((row) => row.division === "women")).toBe(true);
+    db.close();
+  });
+
+  it("returns null rates and ratios when a division has no opportunities", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "Receiver", rules: [["CATCH", 500, 0]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE players SET division = 'women'").run();
+    const identities = identityMap([
+      ["Thrower", "women"],
+      ["Receiver", "women"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    expect(season.unadjusted.open).toEqual({ targets: 0, opportunities: 0, per100: null });
+    expect(season.unadjusted.ratio).toBeNull();
+    expect(season.skillAdjusted.ratio).toBeNull();
+    db.close();
+  });
+
+  it("uses the midpoint rank for tied salaries", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: ["One", "Two", "Three"].map((player) => ({ player, rules: [] })),
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE players SET division = 'women'").run();
+    const baseline = db.prepare(
+      "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', 1, 100, 100)",
+    );
+    for (const name of ["One", "Two", "Three"]) {
+      baseline.run(idFor(db, name));
+    }
+    const identities = identityMap([
+      ["One", "women"],
+      ["Two", "women"],
+      ["Three", "women"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    for (const row of season.receivers) expect(row.percentile).toBe(50);
+    db.close();
+  });
+
+  it("gives the same intervals on repeated builds", () => {
+    const db = buildFixtureStore(RATE_GAMES);
+    for (const [name, division] of RATE_DIVISIONS) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap(RATE_DIVISIONS);
+    const facts = targetFacts(db, identities);
+    const first = buildTargetingSeason(db, 9, facts, identities);
+    const second = buildTargetingSeason(db, 9, facts, identities);
+    expect(second.unadjusted.ratioInterval).toEqual(first.unadjusted.ratioInterval);
+    expect(second.skillAdjusted.ratioInterval).toEqual(first.skillAdjusted.ratioInterval);
+    db.close();
+  });
+
+  it("keeps thrower and receiver samples in separate rows", () => {
+    const db = buildFixtureStore(RATE_GAMES);
+    for (const [name, division] of RATE_DIVISIONS) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap(RATE_DIVISIONS);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    expect(Object.keys(season.throwers[0]!)).toContain("throws");
+    expect(Object.keys(season.throwers[0]!)).not.toContain("asReceiver");
+    expect(Object.keys(season.receivers[0]!)).toContain("asReceiver");
+    expect(Object.keys(season.receivers[0]!)).not.toContain("throws");
+    db.close();
+  });
+
   it("aggregates aliases before ranking salary per point", () => {
     const db = buildFixtureStore([
       {
@@ -101,11 +285,9 @@ describe("buildTargetingSeason", () => {
     const baseline = db.prepare(
       "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', ?, ?, ?)",
     );
-    const idFor = (name: string): number =>
-      db.prepare("SELECT player_id FROM players WHERE name = ?").pluck().get(name) as number;
-    baseline.run(idFor("Alias A"), 1, 900, 900);
-    baseline.run(idFor("Alias One"), 1, 1000, 1000);
-    baseline.run(idFor("Plain Woman"), 1, 500, 500);
+    baseline.run(idFor(db, "Alias A"), 1, 900, 900);
+    baseline.run(idFor(db, "Alias One"), 1, 1000, 1000);
+    baseline.run(idFor(db, "Plain Woman"), 1, 500, 500);
     db.prepare("UPDATE players SET division = 'women'").run();
 
     const identities = identityMap([
@@ -115,10 +297,39 @@ describe("buildTargetingSeason", () => {
     ]);
     identities.set("alias a", { canonical: "alias one", division: "women", status: "confirmed" });
     identities.set("alias one", { canonical: "alias one", division: "women", status: "confirmed" });
-    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    const facts: TargetingFacts = {
+      events: [
+        {
+          gameId: 1,
+          leagueId: 9,
+          pointId: 1,
+          eventIndex: 0,
+          line: "offense",
+          throwerId: idFor(db, "Plain Woman"),
+          receiverId: idFor(db, "Alias One"),
+          eligibleIds: [idFor(db, "Alias One"), idFor(db, "Alias A"), idFor(db, "Plain Woman")],
+        },
+      ],
+      quality: {
+        completedTargets: 0,
+        droppedTargets: 0,
+        changedLineActors: 0,
+        crossLineActors: 0,
+        selfPairs: 0,
+        malformedDropPairs: 0,
+        noEligibleReceivers: 0,
+        unresolvedThrowers: 0,
+        unresolvedReceivers: 0,
+        unresolvedEligiblePlayers: 0,
+        tentativeIdentities: 0,
+      },
+      qualityByLeague: new Map(),
+    };
+    const season = buildTargetingSeason(db, 9, facts, identities);
     const alias = season.receivers.find((row) => row.pseudonym === "P001");
     expect(alias).toBeDefined();
     expect(alias!.percentile).toBe(75);
+    expect(alias!.asReceiver).toEqual({ targets: 1, opportunities: 2, per100: 50 });
     expect(season.receivers.find((row) => row.pseudonym === "P002")!.percentile).toBe(25);
     db.close();
   });
@@ -139,16 +350,14 @@ describe("buildTargetingSeason", () => {
         ],
       },
     ]);
-    const idFor = (name: string): number =>
-      db.prepare("SELECT player_id FROM players WHERE name = ?").pluck().get(name) as number;
     const baseline = db.prepare(
       "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', 1, ?, ?)",
     );
     for (const [index, name] of ["Open1", "Open2", "Open3", "Open4", "Open5"].entries()) {
-      baseline.run(idFor(name), (index + 1) * 100, (index + 1) * 100);
+      baseline.run(idFor(db, name), (index + 1) * 100, (index + 1) * 100);
     }
     for (const [index, name] of ["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].entries()) {
-      baseline.run(idFor(name), (index + 1) * 100, (index + 1) * 100);
+      baseline.run(idFor(db, name), (index + 1) * 100, (index + 1) * 100);
     }
     db.prepare("UPDATE players SET division = 'open' WHERE name LIKE 'Open%'").run();
     db.prepare("UPDATE players SET division = 'women' WHERE name LIKE 'Woman%'").run();
@@ -176,9 +385,9 @@ describe("buildTargetingSeason", () => {
       pointId: index + 1,
       eventIndex: index,
       line: "offense" as const,
-      throwerId: idFor("Open1"),
-      receiverId: idFor(receiver),
-      eligibleIds: eligible.map(idFor),
+      throwerId: idFor(db, "Open1"),
+      receiverId: idFor(db, receiver),
+      eligibleIds: eligible.map((name) => idFor(db, name)),
     }));
     const facts: TargetingFacts = {
       events,
@@ -193,7 +402,9 @@ describe("buildTargetingSeason", () => {
         unresolvedThrowers: 0,
         unresolvedReceivers: 0,
         unresolvedEligiblePlayers: 0,
+        tentativeIdentities: 0,
       },
+      qualityByLeague: new Map(),
     };
     const season = buildTargetingSeason(db, 9, facts, identities);
     expect(season.unadjusted.ratio).toBeCloseTo(1.2, 4);

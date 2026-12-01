@@ -1,4 +1,8 @@
-import type { PlayerDivision, PlayerIdentityMap } from "parity-mcp/data/identity";
+import type {
+  IdentityStatus,
+  PlayerDivision,
+  PlayerIdentityMap,
+} from "parity-mcp/data/identity";
 import type { Db } from "../store/db.js";
 
 /**
@@ -39,11 +43,16 @@ export type TargetingQuality = {
   unresolvedThrowers: number;
   unresolvedReceivers: number;
   unresolvedEligiblePlayers: number;
+  /** Distinct overlay identities marked tentative that took part in a target event. */
+  tentativeIdentities: number;
 };
 
 export type TargetingFacts = {
   events: TargetEvent[];
+  /** Store-wide quality, for the top-level method note. */
   quality: TargetingQuality;
+  /** The same checks scoped to one league, for each season panel. */
+  qualityByLeague: Map<number, TargetingQuality>;
 };
 
 type PlayerRow = {
@@ -57,6 +66,8 @@ export type PlayerIdentityFacts = {
   playerId: number;
   division: PlayerDivision | null;
   canonicalKey: string;
+  /** Present only when the division came from the overlay. */
+  status?: IdentityStatus;
 };
 
 type AppearanceRow = {
@@ -91,6 +102,7 @@ const emptyQuality = (): TargetingQuality => ({
   unresolvedThrowers: 0,
   unresolvedReceivers: 0,
   unresolvedEligiblePlayers: 0,
+  tentativeIdentities: 0,
 });
 
 const COMPLETED_TARGET_SQL = `
@@ -134,6 +146,7 @@ export function identityFacts(db: Db, identities: PlayerIdentityMap): Map<number
       playerId: player.player_id,
       division: overlay?.division ?? player.division ?? null,
       canonicalKey: overlay?.canonical ?? player.name_key,
+      status: overlay?.status,
     });
   }
   return resolved;
@@ -150,7 +163,24 @@ export function identityFacts(db: Db, identities: PlayerIdentityMap): Map<number
  * event's first actor.
  */
 export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFacts {
-  const quality = emptyQuality();
+  const qualityByLeague = new Map<number, TargetingQuality>();
+  const tentativeKeys = new Map<number, Set<string>>();
+  const qualityFor = (leagueId: number): TargetingQuality => {
+    let quality = qualityByLeague.get(leagueId);
+    if (quality === undefined) {
+      quality = emptyQuality();
+      qualityByLeague.set(leagueId, quality);
+    }
+    return quality;
+  };
+  const tentativeFor = (leagueId: number): Set<string> => {
+    let keys = tentativeKeys.get(leagueId);
+    if (keys === undefined) {
+      keys = new Set();
+      tentativeKeys.set(leagueId, keys);
+    }
+    return keys;
+  };
   const identityByPlayer = identityFacts(db, identities);
 
   const pointLines = new Map<number, PointLine>();
@@ -207,6 +237,8 @@ export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFac
   for (const candidate of candidates) {
     const point = pointLines.get(candidate.pointId);
     if (point === undefined) continue;
+    const quality = qualityFor(point.leagueId);
+    const tentative = tentativeFor(point.leagueId);
     const allRows = [...(point.lines.get("offense") ?? []), ...(point.lines.get("defense") ?? [])];
     const byId = new Map(allRows.map((row) => [row.player_id, row]));
     const thrower = byId.get(candidate.throwerId);
@@ -234,29 +266,39 @@ export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFac
       }
     }
 
+    // The thrower and receiver are checked before the other eligible
+    // players, so an unresolved actor is counted once and no unknown
+    // teammate is dragged into the eligibility diagnostics.
+    const throwerIdentity = identityByPlayer.get(candidate.throwerId);
+    const receiverIdentity = identityByPlayer.get(candidate.receiverId);
+    if (throwerIdentity?.division == null) {
+      quality.unresolvedThrowers += 1;
+      continue;
+    }
+    if (receiverIdentity?.division == null) {
+      quality.unresolvedReceivers += 1;
+      continue;
+    }
+    if (throwerIdentity.status === "tentative") tentative.add(throwerIdentity.canonicalKey);
+    if (receiverIdentity.status === "tentative") tentative.add(receiverIdentity.canonicalKey);
+
     const lineRows = point.lines.get(thrower.line) ?? [];
     const eligibleIds: number[] = [];
     for (const row of lineRows) {
       if (row.player_id === candidate.throwerId) continue;
+      if (row.line_changed === 1) continue;
       const identity = identityByPlayer.get(row.player_id);
       if (identity === undefined) continue;
       if (identity.division === null) {
         quality.unresolvedEligiblePlayers += 1;
         continue;
       }
+      if (identity.status === "tentative") tentative.add(identity.canonicalKey);
       eligibleIds.push(row.player_id);
     }
 
     if (eligibleIds.length === 0) {
       quality.noEligibleReceivers += 1;
-      continue;
-    }
-    if (identityByPlayer.get(candidate.throwerId)?.division == null) {
-      quality.unresolvedThrowers += 1;
-      continue;
-    }
-    if (identityByPlayer.get(candidate.receiverId)?.division == null) {
-      quality.unresolvedReceivers += 1;
       continue;
     }
 
@@ -274,5 +316,23 @@ export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFac
     });
   }
 
-  return { events, quality };
+  const quality = emptyQuality();
+  for (const [leagueId, keys] of tentativeKeys) {
+    qualityByLeague.get(leagueId)!.tentativeIdentities = keys.size;
+  }
+  for (const leagueQuality of qualityByLeague.values()) {
+    quality.completedTargets += leagueQuality.completedTargets;
+    quality.droppedTargets += leagueQuality.droppedTargets;
+    quality.changedLineActors += leagueQuality.changedLineActors;
+    quality.crossLineActors += leagueQuality.crossLineActors;
+    quality.selfPairs += leagueQuality.selfPairs;
+    quality.malformedDropPairs += leagueQuality.malformedDropPairs;
+    quality.noEligibleReceivers += leagueQuality.noEligibleReceivers;
+    quality.unresolvedThrowers += leagueQuality.unresolvedThrowers;
+    quality.unresolvedReceivers += leagueQuality.unresolvedReceivers;
+    quality.unresolvedEligiblePlayers += leagueQuality.unresolvedEligiblePlayers;
+  }
+  quality.tentativeIdentities = new Set([...tentativeKeys.values()].flatMap((keys) => [...keys])).size;
+
+  return { events, quality, qualityByLeague };
 }

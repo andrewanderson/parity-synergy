@@ -103,6 +103,7 @@ describe("targetFacts", () => {
       unresolvedThrowers: 0,
       unresolvedReceivers: 0,
       unresolvedEligiblePlayers: 1,
+      tentativeIdentities: 0,
     });
 
     const idFor = (name: string): number =>
@@ -120,6 +121,135 @@ describe("targetFacts", () => {
     expect(dropped.eventIndex).toBe(0);
     expect(dropped.throwerId).toBe(idFor("DropThrower"));
     expect(dropped.receiverId).toBe(idFor("DropReceiver"));
+    db.close();
+  });
+
+  it("never gives an opportunity to a line_changed player", () => {
+    const db = buildFixtureStore([
+      {
+        league: 1,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "Receiver", rules: [["CATCH", 500, 0]] },
+              { player: "ChangedPeer", rules: [["HOLD", 1000, 1]], changedLine: true },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    for (const [name, division] of [
+      ["Thrower", "open"],
+      ["Receiver", "women"],
+      ["ChangedPeer", "open"],
+    ] as const) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap(["Thrower", "Receiver", "ChangedPeer"]);
+    const facts = targetFacts(db, identities);
+    expect(facts.events).toHaveLength(1);
+    expect(facts.events[0]!.eligibleIds).toEqual([
+      db.prepare("SELECT player_id FROM players WHERE name = 'Receiver'").pluck().get() as number,
+    ]);
+    expect(facts.quality.unresolvedEligiblePlayers).toBe(0);
+    db.close();
+  });
+
+  it("counts an unknown thrower without counting its unknown teammates", () => {
+    const db = buildFixtureStore([
+      {
+        league: 1,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "UnknownThrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "UnknownPeer", rules: [["HOLD", 1000, 1]] },
+              { player: "Receiver", rules: [["CATCH", 500, 0]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE players SET division = 'women' WHERE name = 'Receiver'").run();
+    const facts = targetFacts(db, identityMap(["Receiver"]));
+    expect(facts.events).toHaveLength(0);
+    expect(facts.quality.unresolvedThrowers).toBe(1);
+    expect(facts.quality.unresolvedReceivers).toBe(0);
+    expect(facts.quality.unresolvedEligiblePlayers).toBe(0);
+    db.close();
+  });
+
+  it("counts an unknown receiver once and does not call the line ineligible", () => {
+    const db = buildFixtureStore([
+      {
+        league: 1,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "UnknownReceiver", rules: [["CATCH", 500, 0]] },
+              { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE players SET division = 'open' WHERE name IN ('Thrower','OpenPeer')").run();
+    const facts = targetFacts(db, identityMap(["Thrower", "OpenPeer"]));
+    expect(facts.events).toHaveLength(0);
+    expect(facts.quality.unresolvedReceivers).toBe(1);
+    expect(facts.quality.unresolvedThrowers).toBe(0);
+    expect(facts.quality.unresolvedEligiblePlayers).toBe(0);
+    expect(facts.quality.noEligibleReceivers).toBe(0);
+    db.close();
+  });
+
+  it("reports tentative overlay identities in each league", () => {
+    const db = buildFixtureStore([
+      {
+        league: 1,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "Receiver", rules: [["CATCH", 500, 0]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+      {
+        league: 2,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "Receiver", rules: [["CATCH", 500, 0]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE players SET division = 'open' WHERE name = 'Thrower'").run();
+    db.prepare("UPDATE players SET division = 'women' WHERE name = 'Receiver'").run();
+    const identities = new Map([
+      ["thrower", { canonical: "thrower", division: "open" as const, status: "confirmed" as const }],
+      ["receiver", { canonical: "receiver", division: "women" as const, status: "tentative" as const }],
+    ]);
+    const facts = targetFacts(db, identities);
+    expect(facts.qualityByLeague.get(1)!.tentativeIdentities).toBe(1);
+    expect(facts.qualityByLeague.get(2)!.tentativeIdentities).toBe(1);
+    expect(facts.quality.tentativeIdentities).toBe(1);
     db.close();
   });
 });
