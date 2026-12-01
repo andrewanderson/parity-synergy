@@ -2,7 +2,7 @@
 
 SQLite-backed teammate and opponent synergy analysis for Parity ultimate: a fact store, a CLI, a local MCP server, and a static pre-game report site. The site also carries a season-by-season targeting-fairness report (6.7).
 
-Last verified 2026-11-28 against the code, the live store `parity-synergy.db`, and the `site\` output. Section 6.6 and 6.7 were added on 2026-11-30 and are not yet implemented. Where this file and any older document disagree, this file wins. Where this file and the code disagree, the code wins and this file is wrong.
+Last verified 2026-11-30 against the code, the live store `parity-synergy.db`, and the `site\` output. Sections 6.6 and 6.7 were added and implemented on 2026-11-30. Where this file and any older document disagree, this file wins. Where this file and the code disagree, the code wins and this file is wrong.
 
 ## 1. Conventions in this file
 
@@ -65,7 +65,7 @@ This project never calls the API directly and never re-implements parity-mcp's d
 
 What this project needed added to parity-mcp, all done: the `parity_get_point_stats` tool and a public importable surface; the salary BREAK fix (section 9.6); `getTeamRoster` returning typed rosters; game ids widened to `number | string` for UUIDs.
 
-Added on 2026-11-30, not yet implemented: a shared player identity overlay lives in `parity-data\player-identities.json` and is loaded through a parity-mcp subpath export. Section 6.6 defines it.
+Added and implemented 2026-11-30: a shared player identity overlay lives in `parity-data\player-identities.json` and is loaded through a parity-mcp subpath export. Section 6.6 defines it.
 
 ## 3. Data store
 
@@ -267,7 +267,7 @@ Typical weekly update: `ingest --leagues 25 --base-url <live>` (or `--week <n>`)
 - All figures come from one read of `allTimeWindow` (every game in the store), shared by the rating, pair details, heatmap, and top earners.
 - Not published: match-up picks (the league coordinator runs a simulation for that), predictions, percentiles.
 
-State on 2026-11-28: `site\` holds `index.html` and `25\week1.html` to `week4.html`.
+State on 2026-11-30: `site\` holds `index.html`, `targeting-fairness.html`, and `25\week1.html` to `week4.html`. The targeting page covers leagues 17 to 25, contains no real player names, and has no external resource.
 
 ### 6.2 Page structure
 
@@ -309,7 +309,7 @@ One self-contained HTML file per week, title "Parity synergy pre-game analysis: 
 
 ### 6.6 Shared player identity overlay
 
-Added 2026-11-30, not yet implemented. The overlay is canonical data, not report-private state: other Parity apps are expected to consume it rather than repeat these corrections.
+Added and implemented 2026-11-30. The overlay is canonical data, not report-private state: other Parity apps are expected to consume it rather than repeat these corrections.
 
 - File: `D:\Code\Parity\parity-data\player-identities.json`. It is loaded through a parity-mcp subpath export, not by hand-rolled readers in this project.
 - Shape:
@@ -336,7 +336,7 @@ Added 2026-11-30, not yet implemented. The overlay is canonical data, not report
 
 ### 6.7 Targeting-fairness report
 
-Added 2026-11-30, not yet implemented. Purpose: answer "are Women targeted enough?" and "are Women of similar relative skill to Open players targeted a similar number of times?" from the store's recorded passes.
+Added and implemented 2026-11-30. Purpose: answer "are Women targeted enough?" and "are Women of similar relative skill to Open players targeted a similar number of times?" from the store's recorded passes.
 
 **Output and integration**
 
@@ -477,7 +477,7 @@ These were once stated as fact and were wrong. Do not restate them.
 
 ### 9.9 Targeting-fairness report
 
-Added 2026-11-30, not yet implemented.
+Added and implemented 2026-11-30.
 
 - The user's framing: "target and completion are the same thing"; a disc directed at a player is evidence of inclusion. The report measures recorded targets because throwaway receivers are absent from the store. It must not claim to cover every intended throw.
 - Equal targeting means every eligible non-thrower on the recorded line is equally likely to be the target. Field time is not a denominator: every line is 4 Open : 2 Women, and the eligible-receiver pool handles the shape.
@@ -488,7 +488,7 @@ Added 2026-11-30, not yet implemented.
 
 ### 9.10 Shared player identity overlay
 
-Added 2026-11-30, not yet implemented. The user asked that other Parity apps use the same player and alias mapping rather than each rebuilding it. It therefore lives in `parity-data`, is loaded through parity-mcp, and is a read-time overlay rather than a store edit. `players.division` remains write-once source data; corrections live in the overlay.
+Added and implemented 2026-11-30. The user asked that other Parity apps use the same player and alias mapping rather than each rebuilding it. It therefore lives in `parity-data`, is loaded through parity-mcp, and is a read-time overlay rather than a store edit. `players.division` remains write-once source data; corrections live in the overlay.
 
 ## 10. Landmines and known quirks
 
@@ -539,4 +539,4 @@ Absorbed:
 
 Dropped on purpose: task-by-task implementation steps and test bodies (the code and tests are the record), dated rating tables and per-pair examples (volatile), first-ingest row counts, and top-and-bottom pair lists (volatile). Charts, once deferred, are built (section 6). Leagues 10 to 16 remain an open user decision (3.1).
 
-Added 2026-11-30: sections 6.6 and 6.7 (shared player identity overlay and targeting-fairness report), with decisions in 9.9 and 9.10 and traps in 10.20 to 10.23. Not yet implemented at the time of that addition.
+Added 2026-11-30: sections 6.6 and 6.7 (shared player identity overlay and targeting-fairness report), with decisions in 9.9 and 9.10 and traps in 10.20 to 10.23. Implemented the same day.
