@@ -1,8 +1,8 @@
 # parity-synergy spec
 
-SQLite-backed teammate and opponent synergy analysis for Parity ultimate: a fact store, a CLI, a local MCP server, and a static pre-game report site.
+SQLite-backed teammate and opponent synergy analysis for Parity ultimate: a fact store, a CLI, a local MCP server, and a static pre-game report site. The site also carries a season-by-season targeting-fairness report (6.7).
 
-Last verified 2026-11-28 against the code, the live store `parity-synergy.db`, and the `site\` output. Where this file and any older document disagree, this file wins. Where this file and the code disagree, the code wins and this file is wrong.
+Last verified 2026-11-28 against the code, the live store `parity-synergy.db`, and the `site\` output. Section 6.6 and 6.7 were added on 2026-11-30 and are not yet implemented. Where this file and any older document disagree, this file wins. Where this file and the code disagree, the code wins and this file is wrong.
 
 ## 1. Conventions in this file
 
@@ -19,13 +19,14 @@ Three outputs over one SQLite store, wired into OpenCode.
 |---|---|---|
 | CLI | `node dist/cli.js <subcommand>` (`bin`: `parity-synergy`) | Ingest games, query pairs and opponents, export CSV, build the report site |
 | MCP server | `node dist/mcp/index.js` (`npm run mcp`) | Six read-only `synergy_*` tools over the store, over stdio |
-| Site | `site\` folder, built by `preview` | One pre-game HTML report per league per week, plus a landing page |
+| Site | `site\` folder, built by `preview` | One pre-game HTML report per league per week, plus a landing page and a targeting-fairness report |
 
 The questions it answers:
 
 1. Which pairs of players lift each other up or drag each other down (teammate effects)?
 2. Which opposing players suppress or inflate a player's production (opponent effects)?
 3. For a roster: how much do its players earn per point alongside each other, compared with what each earns alone (the team synergy rating)?
+4. Are Women targeted as often as Open players, overall and at similar relative skill (the targeting-fairness report, 6.7)?
 
 The effects are descriptive, not predictive. The audience is a league that checks numbers by hand, so transparency and sample sizes outrank sophistication.
 
@@ -55,7 +56,7 @@ Source layout:
 | `src\query\pairs.ts`, `opponents.ts`, `teams.ts` | Query layer shared by the CLI and the MCP |
 | `src\mcp\server.ts`, `index.ts` | The synergy MCP server and its stdio entry |
 | `src\cli.ts` | The CLI |
-| `src\preview\*` | Rating arithmetic, windowed reads, roster resolution, history, charts, HTML, site builder |
+| `src\preview\*` | Rating arithmetic, windowed reads, roster resolution, history, charts, HTML, site builder, targeting-fairness report |
 | `scripts\*` | `backfill-weeks.mts`, `verify-all-games.mts`, `repin-live-snapshot.ts` |
 
 ### The parity-mcp boundary
@@ -63,6 +64,8 @@ Source layout:
 This project never calls the API directly and never re-implements parity-mcp's derivations (canonicalization, salary ledger, per-point stats, player normalization, team resolution). It imports them through parity-mcp's subpath exports (`parity-mcp/data/api`, `data/source`, `data/normalize`, `domain/types`, `engine/pointStats`, `engine/salary`, `server`). It must not import the package root: `src/index.ts` in parity-mcp starts a stdio server on import, and the package `main` is `dist/lib.js` for that reason. parity-mcp must be built before this project builds.
 
 What this project needed added to parity-mcp, all done: the `parity_get_point_stats` tool and a public importable surface; the salary BREAK fix (section 9.6); `getTeamRoster` returning typed rosters; game ids widened to `number | string` for UUIDs.
+
+Added on 2026-11-30, not yet implemented: a shared player identity overlay lives in `parity-data\player-identities.json` and is loaded through a parity-mcp subpath export. Section 6.6 defines it.
 
 ## 3. Data store
 
@@ -245,7 +248,7 @@ Seven subcommands:
 | `opponents <player>` | `--min-points 5`, `--db` | Suppression rows for one player, most suppressing first (`affected_delta` ascending), with `total_credit`, `weighted_points`, and the eleven rule deltas. Exit 1 if the player is not in the store; an empty report is a different outcome |
 | `evaluate --team "A,B,C"` | `--db` | Pairs among the resolved players (at least 5 shared points), the risky subset, and a rough team total. Unknown names go to stderr; the evaluation of the rest still succeeds |
 | `export-csv --table <t> --out <path>` | `--db` | Every column of `pair_effects`, `opponent_effects`, or `player_baselines` as CSV with full precision. The table name is checked against that allowlist before it reaches SQL |
-| `preview` | `--out <folder>` (default `site`), `--league 25`, `--base-url <url>`, `--db` | Build the report for the league into `<folder>\<league>\week<n>.html`, regenerate `<folder>\index.html`, record history if warranted (section 6). Prints the base URL used, the league, the page path and size, the landing path, and what was recorded. Opens the store without migrating |
+| `preview` | `--out <folder>` (default `site`), `--league 25`, `--base-url <url>`, `--db` | Build the report for the league into `<folder>\<league>\week<n>.html`, regenerate the targeting-fairness report into `<folder>\targeting-fairness.html` (6.7), regenerate `<folder>\index.html`, record history if warranted (section 6). Prints the base URL used, the league, the page path and size, the landing path, and what was recorded. Opens the store without migrating |
 
 Base URL precedence for `ingest` and `preview`: `--base-url`, then the `PARITY_API_BASE_URL` environment variable, then `http://localhost:8000`. The default is wrong for the live API. Always pass `--base-url https://parity.kevinhughes27.workers.dev` or set the variable.
 
@@ -259,6 +262,7 @@ Typical weekly update: `ingest --leagues 25 --base-url <live>` (or `--week <n>`)
 
 - The page for league `L` is written to `<out>\L\week<N>.html`, where `N` is the highest stored week for `L` plus one: the week about to happen, because the report is shared before the games are played. A league with no games is about to play week 1. Re-running in the same week overwrites that week's page with fresher data. Earlier weeks' pages are never touched.
 - `<out>\index.html` (the landing page) is regenerated on every run from what is actually on disk: numeric league folders, `week<n>.html` files, newest week first, dated by file modification time. It lists pages this run did not generate. It carries a `<title>`; report pages do not.
+- `<out>\targeting-fairness.html` (6.7) is regenerated on every run. The landing page links to it.
 - Rosters come from the API (`getTeamRoster` through parity-mcp), the only source for a league with no games. Players are matched to the store by `name_key`. A roster player with no store row is "no history in our data".
 - All figures come from one read of `allTimeWindow` (every game in the store), shared by the rating, pair details, heatmap, and top earners.
 - Not published: match-up picks (the league coordinator runs a simulation for that), predictions, percentiles.
@@ -278,7 +282,7 @@ One self-contained HTML file per week, title "Parity synergy pre-game analysis: 
 
 ### 6.3 Standing rules, each tested
 
-- Self-contained: no external script or stylesheet, no `http(s)://`, no `@import`, no web fonts. The inline tab script is allowed. No `<title>`, `<details>`, `<summary>`, hover handlers, or `aria-describedby` in report pages.
+- Self-contained: no external script or stylesheet, no `http(s)://`, no `@import`, no web fonts. Inline scripts are allowed for the existing tab switcher and the targeting page's season navigation, sorting, and filtering. No `<title>`, `<details>`, `<summary>`, hover handlers, or `aria-describedby` in weekly synergy report pages. The targeting-fairness page (6.7) may carry a `<title>` but follows every other rule here.
 - Colour is never the only carrier of meaning: every charted value is printed as a number, and text colour is chosen by fill luminance.
 - Two measures, two palettes, never compared: synergy (green above zero, red below) and opponent suppression ("earn more/less than usual"), each with its own legend and unit.
 - Every charted value carries its sample size.
@@ -286,7 +290,7 @@ One self-contained HTML file per week, title "Parity synergy pre-game analysis: 
 - No claim that a team has an identity or a record. A player's team is a property of a game; 40 of 77 league-24 players wore more than one team name that league.
 - No claim that a player is new to the league; the wording is "no history in our data".
 - No "predict" or "winner" wording anywhere. The method grid prints the measured correlation as a property.
-- No percentile. No reliability figure. No "hold-and-break" wording.
+- No percentile in the synergy rating surfaces. No reliability figure. No "hold-and-break" wording. The targeting-fairness report (6.7) uses salary-per-point percentiles by design.
 - The rating claim: a player lifts their own rating, not their teammate's.
 
 ### 6.4 History and the comparison line
@@ -302,6 +306,84 @@ One self-contained HTML file per week, title "Parity synergy pre-game analysis: 
 ### 6.5 Backfill
 
 `scripts\backfill-weeks.mts` rebuilds earlier weeks into the site archive as the data stood then. For each target in a hard-coded list (`{ week: 1, highWater: 1017 }`, `{ week: 2, highWater: 1021 }`) it copies the store with `VACUUM INTO` a temp file, deletes league-25 games from that week on with every dependent row, trims history to what a report of that week could see (week 1 has none), takes rosters from the recorded history at that mark instead of the live API, and calls `buildSite` against the copy. The live store is not modified. Run it from the project root through `tsx`. It only knows weeks 1 and 2; later weeks come from normal `preview` runs. To backfill another week, add a target with the right high-water mark.
+
+### 6.6 Shared player identity overlay
+
+Added 2026-11-30, not yet implemented. The overlay is canonical data, not report-private state: other Parity apps are expected to consume it rather than repeat these corrections.
+
+- File: `D:\Code\Parity\parity-data\player-identities.json`. It is loaded through a parity-mcp subpath export, not by hand-rolled readers in this project.
+- Shape:
+
+```json
+{
+  "version": 1,
+  "identities": [
+    {
+      "canonical": "normalized name_key",
+      "aliases": ["other normalized name_keys"],
+      "division": "open",
+      "status": "confirmed"
+    }
+  ]
+}
+```
+
+- `canonical` and every `aliases` entry are normalized with the existing `normalizePlayerRef` rule: lowercase, terminal `(S)` stripped.
+- `division` is `open` or `women`. `status` is `confirmed` when a human has confirmed the identity or division, and `tentative` when it is a best guess. The report never hides that distinction from its own data-quality section.
+- A player not listed in the overlay keeps `players.division`. A listed alias resolves to the canonical identity, and that identity's career salary and appearance counts aggregate every store row it covers.
+- The overlay never writes to the store. It is a read-time join.
+- The first version records the alias merges and division corrections identified on 2026-11-30, including `Sashi` → `Kashi` as `tentative`. New players must be added there or they are reported as unknown division and excluded from the Open/Women comparison, with the exclusion count shown.
+
+### 6.7 Targeting-fairness report
+
+Added 2026-11-30, not yet implemented. Purpose: answer "are Women targeted enough?" and "are Women of similar relative skill to Open players targeted a similar number of times?" from the store's recorded passes.
+
+**Output and integration**
+
+- One file per preview run: `<out>\targeting-fairness.html`. It is not weekly and not league-scoped: it covers every league in the store, one season section per league.
+- The landing page gains a prominent link to it. `scanSite` does not need to discover the file; the link is explicit in `landingPage`.
+- `buildSite` writes it on every run, including the backfill path. A `preview` run for one league still regenerates the report for all stored leagues. No new CLI subcommand.
+- The report follows the self-contained HTML rules in 6.3, including no real player names and no external resources. It may carry a `<title>` because it is a separate top-level page, not a weekly synergy report page.
+
+**Recorded targets**
+
+The store has no raw `events[]`. Targets are reconstructed from salary components:
+
+- A completed pass is a `COMPLETION` row and a `CATCH` row sharing `point_id` and `event_index` (the thrower and receiver). `ASSIST` and `SECOND_ASSIST` rows do not change the target.
+- A counted dropped pass is a `THREW_DROP` row at event index `i` and a `DROP` row at `i + 1` in the same point, with both actors on the same recorded line and no other salary rule at index `i`. That filter separates a thrown pass from a blocked or chained drop, whose `THREW_DROP` the salary engine attributes to the previous event's first actor.
+- A `THROWAWAY` has no receiver in the store and is not counted. The report says plainly that it measures recorded targets, not every intended throw.
+- Excluded and counted in the data-quality section: unresolved divisions, `line_changed = 1` actors, thrower and receiver on different recorded lines, self-pairs, malformed adjacent drop pairs, and a line with no other eligible receiver.
+
+**Opportunities and rates**
+
+One recorded target creates one opportunity for every other `line_changed = 0` player on the thrower's recorded line, and one target for the receiver. A rate is targets per 100 opportunities.
+
+The 4 Open : 2 Women line shape is handled by the eligible-receiver pool, not by playing time. A thrower cannot target themself. Level 1 answers equal targeting with:
+
+- Targets per 100 opportunities for Open and for Women.
+- The Women/Open ratio, with its sample sizes.
+- Observed versus expected Women's share, where expected is the sum over events of eligible Women divided by eligible non-throwers.
+- The four gender-flow cells: Open→Open, Open→Women, Women→Open, Women→Women, each observed against its own eligible-receiver expectation.
+- Thrower, receiver, and team breakdowns.
+
+**Relative skill (Level 2)**
+
+- Skill proxy: career salary per point, from `player_baselines` `salary.mean`, aggregated across aliases through the overlay. It is the whole-store career figure, not a career-to-date value recomputed at each season boundary.
+- In each league, active players are ranked within their own division by that proxy. The report labels a player `Open · 56th percentile` or `Woman · 56th percentile`; the percentile is season-specific.
+- The report compares target rates in five within-division percentile bands: 0–20, 20–40, 40–60, 60–80, 80–100.
+- The skill-adjusted headline is the opportunity-weighted Women/Open ratio across those bands. It answers the similar-skill question directly and is never mixed with the unadjusted ratio.
+- The report shows percentiles, not raw salary amounts, and no real names.
+
+**Uncertainty**
+
+Headline rates and ratios carry 95% intervals from resampling whole games with replacement inside the league. The report never presents a single rate without its sample size.
+
+**Page structure**
+
+- Top: the two headline answers, one unadjusted and one skill-adjusted, for each season.
+- Then: gender-flow matrix, relative-skill bands, team breakdown, anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
+- Player pseudonyms are stable across seasons and derived from the canonical identity. Percentiles change by season.
+- Teams keep their real names. A player's team is still a property of a point, as in 6.3.
 
 ## 7. MCP tool surface
 
@@ -330,7 +412,7 @@ Two suites, split on 2026-11-09 so a store that grows every week never blocks a 
 | Config | `vitest.config.ts`: `test.include` `test/**/*.test.ts`, `exclude` `test/**/*.live.test.ts` | `vitest.live.config.ts`: `test.include` `test/**/*.live.test.ts`, `fileParallelism: false` |
 | Reads | In-memory stores built by tests; captured parity-mcp game fixtures | The real `parity-synergy.db` (path relative to the working directory) and the live API |
 | Speed | Seconds, store-free (proved by renaming the store away) | Minutes (long per-test timeouts) |
-| Files | `views`, `schema`, `query`, `facts`, `ingest`, `cli`, `mcp`, `preview-rating`, `preview-history`, `preview-history-table`, `preview-charts`, `preview-render`, `preview-site` | `preview-store`, `preview-stats`, `preview-rosters`, `preview-cli` (all `*.live.test.ts`) |
+| Files | `views`, `schema`, `query`, `facts`, `ingest`, `cli`, `mcp`, `preview-rating`, `preview-history`, `preview-history-table`, `preview-charts`, `preview-render`, `preview-site`, `preview-targeting` | `preview-store`, `preview-stats`, `preview-rosters`, `preview-cli` (all `*.live.test.ts`) |
 
 Notes:
 
@@ -393,6 +475,21 @@ These were once stated as fact and were wrong. Do not restate them.
 - Counts in early docs (154 games, 334 games) are history; the current scope is in 3.1.
 - The 2026-11-08 verification pinned three figures that its own descriptions did not reproduce (reliability, point-differential correlation 0.005, shared-history correlation -0.023). Each was measured and the measured value published. The point-differential correlation depends on how a team-league's games are named: 0.009 with game names (what the code does), -0.070 with point-derived names, 0.022 as a points-won ratio, 0.090 with side from the first point's line split. All are near zero for that era's measure.
 
+### 9.9 Targeting-fairness report
+
+Added 2026-11-30, not yet implemented.
+
+- The user's framing: "target and completion are the same thing"; a disc directed at a player is evidence of inclusion. The report measures recorded targets because throwaway receivers are absent from the store. It must not claim to cover every intended throw.
+- Equal targeting means every eligible non-thrower on the recorded line is equally likely to be the target. Field time is not a denominator: every line is 4 Open : 2 Women, and the eligible-receiver pool handles the shape.
+- Level 1 is that equal-targeting comparison. Level 2 adds relative skill, with career salary per point as the proxy and percentiles computed separately within Open and Women among each season's players. The proxy is the whole-store career figure, not a career-to-date value. The user chose salary per point over career-total salary because total rewards games played.
+- The skill-adjusted ratio is a separate headline, never blended into the unadjusted one.
+- The report is anonymized at the player level: pseudonyms are stable across seasons, and the real-name mapping stays outside the HTML. Teams keep their names.
+- Percentiles are legitimate here and banned in the synergy rating surfaces (6.3). They are a different measure: relative skill among a season's players, not a published rating percentile.
+
+### 9.10 Shared player identity overlay
+
+Added 2026-11-30, not yet implemented. The user asked that other Parity apps use the same player and alias mapping rather than each rebuilding it. It therefore lives in `parity-data`, is loaded through parity-mcp, and is a read-time overlay rather than a store edit. `players.division` remains write-once source data; corrections live in the overlay.
+
 ## 10. Landmines and known quirks
 
 1. **Dead junction.** `"parity-mcp": "file:../parity-mcp"` must resolve to a sibling checkout. If it does not, npm does not error: it silently creates an empty junction, and the build fails with about a dozen `TS2307: Cannot find module 'parity-mcp/...'` errors instead of a clear message. Tested 2026-11-07: npm does not substitute environment variables in dependency specs, so `file:${PARITY_MCP_PATH}` also creates a dead junction literally named `${PARITY_MCP_PATH}`. The sibling layout is the only supported one. The junction is a live link, so parity-mcp changes need no reinstall but do need `npm run build` in parity-mcp.
@@ -414,6 +511,10 @@ These were once stated as fact and were wrong. Do not restate them.
 17. **Rewritten history.** Both this repo's and parity-mcp's histories were rewritten on 2026-11-07 to replace a placeholder author, so every commit SHA quoted in pre-11-07 documents is dead. `7988c81` (UUID ids) is a post-rewrite SHA.
 18. **Credentials outside this repo.** An older handoff flagged a local Parity API key and Google Sheets credentials stored in plaintext in a separate `ParityAnalysis` project (an `appsettings.json` there and a copy on the Desktop), flagged for rotation in a `D:\Code\docs` handover from 2026-10-11. Not part of this project; not re-checked 2026-11-28.
 19. **Manifest typo.** `package.json` has `"license": "UNLENSED"` (presumably `UNLICENSED`).
+20. **Targeting data has no raw events.** The store keeps salary components, not event types. Throwaway receivers are unrecoverable, and `THREW_DROP` is attributed to the previous event's first actor even after a block or chained drop. The targeting report (6.7) filters drop pairs by same line and no other salary rule at the previous index; the filter is approximate, not a re-derivation.
+21. **The identity overlay is read-time.** It does not change `players`, baselines, or any synergy measure. A future app that wants merged identities must load the overlay itself.
+22. **Targeting percentiles differ from banned rating percentiles.** Section 6.3's "no percentile" rule is about the synergy rating. The targeting-fairness report uses relative-skill percentiles by design.
+23. **`targeting-fairness.html` is outside `scanSite`.** It is regenerated by `buildSite` and linked explicitly from the landing page; copying or touching it does not change league list dates beyond the landing page's own mtime behaviour.
 
 ## 11. Doc history
 
@@ -437,3 +538,5 @@ Absorbed:
 | `2026-11-09-uuid-game-ids.md` (stray; implemented in commit `7988c81`) | 3.3 and 3.4 |
 
 Dropped on purpose: task-by-task implementation steps and test bodies (the code and tests are the record), dated rating tables and per-pair examples (volatile), first-ingest row counts, and top-and-bottom pair lists (volatile). Charts, once deferred, are built (section 6). Leagues 10 to 16 remain an open user decision (3.1).
+
+Added 2026-11-30: sections 6.6 and 6.7 (shared player identity overlay and targeting-fairness report), with decisions in 9.9 and 9.10 and traps in 10.20 to 10.23. Not yet implemented at the time of that addition.
