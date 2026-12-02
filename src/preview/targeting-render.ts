@@ -212,7 +212,9 @@ function seasonSection(season: TargetingSeason): string {
  * keep every number beside its sample size.
  */
 export function renderTargetingPage(data: TargetingData & { generatedAt: string }): string {
-  const seasons = data.seasons;
+  // Newest season first: the tab strip reads left to right and the first
+  // tab is the one opened by default.
+  const seasons = [...data.seasons].sort((a, b) => b.leagueId - a.leagueId);
   const tabs = seasons
     .map(
       (season) =>

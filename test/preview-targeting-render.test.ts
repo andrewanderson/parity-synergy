@@ -111,6 +111,20 @@ describe("renderTargetingPage", () => {
     expect(html).toContain("Hammer Time");
   });
 
+  it("puts the most recent season first, leftmost and default open", () => {
+    const older = { ...season, leagueId: 17 };
+    const ordered = renderTargetingPage({ seasons: [older, season], generatedAt: "2026-11-30T21:00:00.000Z" });
+    const firstTab = ordered.indexOf('class="tab"');
+    expect(ordered.slice(firstTab)).toMatch(/Season 21/);
+    const tab21 = ordered.indexOf(">Season 21</button>");
+    const tab17 = ordered.indexOf(">Season 17</button>");
+    expect(tab21).toBeGreaterThan(-1);
+    expect(tab17).toBeGreaterThan(tab21);
+    const panel21 = ordered.indexOf('id="panel-league-21"');
+    const panel17 = ordered.indexOf('id="panel-league-17"');
+    expect(panel17).toBeGreaterThan(panel21);
+  });
+
   it("labels anonymized players by division and relative-skill percentile", () => {
     expect(html).toContain("P042 · Open player · 56th percentile");
     expect(html).toContain("P117 · Woman player · 83rd percentile");
