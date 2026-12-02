@@ -134,8 +134,14 @@ describe("renderTargetingPage", () => {
     expect(html).not.toContain("real-name-key");
   });
 
-  it("keeps thrower and receiver samples separate", () => {
-    const throwerHead = html.indexOf("<h3>Throwers</h3>");
+  it("pairs each gender flow in one column", () => {
+    expect(html).toContain("<th data-sort>Thrower-&gt;Receiver</th>");
+    expect(html).toContain(">Open-&gt;Open</td>");
+    expect(html).toContain(">Woman-&gt;Woman</td>");
+    expect(html).not.toMatch(/<td>(Open|Woman)<\/td><td>(Open|Woman)<\/td>/);
+  });
+
+  it("keeps thrower and receiver samples separate", () => {    const throwerHead = html.indexOf("<h3>Throwers</h3>");
     const receiverHead = html.indexOf("<h3>Receivers</h3>");
     expect(throwerHead).toBeGreaterThan(-1);
     expect(receiverHead).toBeGreaterThan(throwerHead);

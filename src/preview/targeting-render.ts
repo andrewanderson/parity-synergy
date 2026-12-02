@@ -119,9 +119,11 @@ function seasonSection(season: TargetingSeason): string {
     headlineCard("Similar-skill ratio", season.skillAdjusted, "ratio"),
   ].join("");
 
+  const flowLabel = (flow: TargetingSeason["genderFlows"][number]): string =>
+    `${flow.thrower === "open" ? "Open" : "Woman"}->${flow.receiver === "open" ? "Open" : "Woman"}`;
   const flows = season.genderFlows.map(
     (flow) =>
-      `<tr><td>${flow.thrower === "open" ? "Open" : "Woman"}</td><td>${flow.receiver === "open" ? "Open" : "Woman"}</td>
+      `<tr><td>${escapeXml(flowLabel(flow))}</td>
        ${numCell(count(flow.targets), flow.targets)}${numCell(decimal(flow.expected, 2), flow.expected)}</tr>`,
   );
 
@@ -184,7 +186,7 @@ function seasonSection(season: TargetingSeason): string {
     <h2>Season ${season.leagueId}</h2>
     <div class="cards">${headlineCards}</div>
     <h3>Gender flows</h3>
-    ${table(["Thrower", "Receiver", "Targets", "Expected targets"], flows)}
+    ${table(["Thrower->Receiver", "Targets", "Expected targets"], flows)}
     <h3>Relative-skill bands</h3>
     ${table(["Band", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio"], bands)}
     <h3>Teams</h3>
