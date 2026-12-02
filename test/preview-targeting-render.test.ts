@@ -141,6 +141,15 @@ describe("renderTargetingPage", () => {
     expect(html).not.toMatch(/<td>(Open|Woman)<\/td><td>(Open|Woman)<\/td>/);
   });
 
+  it("marks each flow's targets against its expected value", () => {
+    // 80/70 and 61/50 are above expected; 21/31 below; 19/20 within 5%.
+    expect(html).toContain(">↑ 80</td>");
+    expect(html).toContain(">↓ 21</td>");
+    expect(html).toContain(">≈ 19</td>");
+    expect(html).toContain(">↑ 61</td>");
+    expect(html).toContain('data-sort-value="19"');
+  });
+
   it("keeps thrower and receiver samples separate", () => {    const throwerHead = html.indexOf("<h3>Throwers</h3>");
     const receiverHead = html.indexOf("<h3>Receivers</h3>");
     expect(throwerHead).toBeGreaterThan(-1);

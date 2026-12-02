@@ -121,10 +121,15 @@ function seasonSection(season: TargetingSeason): string {
 
   const flowLabel = (flow: TargetingSeason["genderFlows"][number]): string =>
     `${flow.thrower === "open" ? "Open" : "Woman"}->${flow.receiver === "open" ? "Open" : "Woman"}`;
+  /** ↑ above expected, ↓ below, ≈ within 5% of expected. */
+  const flowMarker = (flow: TargetingSeason["genderFlows"][number]): string => {
+    if (Math.abs(flow.targets - flow.expected) <= 0.05 * flow.expected) return "≈";
+    return flow.targets > flow.expected ? "↑" : "↓";
+  };
   const flows = season.genderFlows.map(
     (flow) =>
       `<tr><td>${escapeXml(flowLabel(flow))}</td>
-       ${numCell(count(flow.targets), flow.targets)}${numCell(decimal(flow.expected, 2), flow.expected)}</tr>`,
+       ${numCell(`${flowMarker(flow)} ${count(flow.targets)}`, flow.targets)}${numCell(decimal(flow.expected, 2), flow.expected)}</tr>`,
   );
 
   const bands = season.skillBands.map(
