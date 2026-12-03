@@ -1,6 +1,7 @@
 import { escapeXml, formatNumber } from "./charts.js";
 import { BASE_STYLE } from "./style.js";
 import type { TargetRate, TargetingData, TargetingSeason } from "./targeting-metrics.js";
+import { targetingGrade, type TargetingGrade } from "./targeting-metrics.js";
 import type { ReceiverTargetingRow, ThrowerTargetingRow } from "./targeting-metrics.js";
 
 /**
@@ -38,6 +39,29 @@ const TARGETING_STYLE = `
 }
 .thin { color: #7a5c00; font-size: 12px; }
 .generated { font-size: 12px; color: var(--muted); }
+.grade-card {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 6px 0 16px;
+}
+.grade-letter { font-size: 64px; font-weight: 800; line-height: 1; min-width: 70px; text-align: center; }
+.grade-body { flex: 1; }
+.grade-reason { font-size: 15px; margin: 4px 0 8px; }
+.rc-track { position: relative; height: 10px; background: #e4e2dc; border-radius: 5px; margin: 8px 0 2px; }
+.rc-parity { position: absolute; top: -4px; bottom: -4px; left: 50%; width: 2px; background: var(--ink); }
+.rc-parity-label { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); }
+.rc-whisker { position: absolute; top: 3px; height: 4px; background: rgba(27,27,26,0.35); border-radius: 2px; }
+.rc-dot { position: absolute; top: -2px; width: 14px; height: 14px; border-radius: 50%; transform: translateX(-50%); z-index: 2; }
+.rc-end { position: absolute; top: 14px; font-size: 10px; color: var(--muted); transform: translateX(-50%); }
+.rc-scale { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; margin-top: 26px; }
+details.dense { margin: 4px 0 14px; }
+details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.muted { color: var(--muted); }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
@@ -104,6 +128,70 @@ function headlineCard(title: string, headline: TargetingSeason["unadjusted"], ki
   return `<div class="card"><h3>${escapeXml(title)}</h3><div class="rate-value">${escapeXml(value)}</div>
     <p class="rate-sample">${escapeXml(label)} · ${escapeXml(intervalValue)}<br>${escapeXml(sample)}<br>
     Expected woman share ${escapeXml(expectedShare)}</p></div>`;
+}
+
+/** The bar axis is fixed and symmetric around parity (spec 6.7). */
+const BAR_LOW = 0.7;
+const BAR_HIGH = 1.3;
+
+function barPosition(value: number): number {
+  const percent = ((value - BAR_LOW) / (BAR_HIGH - BAR_LOW)) * 100;
+  return Math.max(0, Math.min(100, percent));
+}
+
+const GRADE_COLOURS: Record<string, string> = {
+  "A+": "#1c7c31",
+  A: "#1c7c31",
+  B: "#4f8a1e",
+  C: "#a06a00",
+  "C-": "#b55d00",
+  D: "#b03a1a",
+  "D-": "#8f1d12",
+  F: "#5c0e07",
+};
+
+function gradeReason(grade: TargetingGrade): string {
+  if (grade.direction === "parity" || grade.gap === null) {
+    return "Women were targeted about as often as Open players";
+  }
+  const percent = Math.round(grade.gap * 100);
+  return grade.direction === "under"
+    ? `Women were targeted ${percent}% less often than Open players`
+    : `Women were targeted ${percent}% more often than Open players`;
+}
+
+/** The at-a-glance verdict card: letter, one-line reason, and the see-saw bar. */
+function gradeCard(season: TargetingSeason): string {
+  const headline = season.unadjusted;
+  const grade = targetingGrade(headline.ratio, headline.ratioInterval);
+  const colour = GRADE_COLOURS[grade.letter] ?? "#1b1b1a";
+  if (grade.letter === "n/a") {
+    return `<div class="grade-card" data-grade="n/a">
+      <div class="grade-letter" style="color:${colour}">n/a</div>
+      <div class="grade-body"><b>Season ${season.leagueId}</b>
+        <p class="grade-reason">Rate unavailable for this season.</p></div>
+    </div>`;
+  }
+  const [lo, hi] = headline.ratioInterval;
+  const bar =
+    lo === null || hi === null
+      ? ""
+      : `<div class="rc-track">
+      <div class="rc-parity"></div>
+      <div class="rc-parity-label">parity 1.00</div>
+      <div class="rc-whisker" style="left:${barPosition(lo).toFixed(2)}%;width:${(barPosition(hi) - barPosition(lo)).toFixed(2)}%"></div>
+      <div class="rc-dot" style="left:${barPosition(headline.ratio!).toFixed(2)}%;background:${colour}"></div>
+      <div class="rc-end" style="left:${barPosition(lo).toFixed(2)}%">${lo.toFixed(2)}</div>
+      <div class="rc-end" style="left:${barPosition(hi).toFixed(2)}%">${hi.toFixed(2)}</div>
+    </div>
+    <div class="rc-scale"><span>0.70 Open targeted more</span><span>1.30 Women targeted more</span></div>`;
+  return `<div class="grade-card" data-grade="${escapeXml(grade.letter)}">
+    <div class="grade-letter" style="color:${colour}">${escapeXml(grade.letter)}</div>
+    <div class="grade-body"><b>Season ${season.leagueId}</b>
+      <p class="grade-reason">${escapeXml(gradeReason(grade))}.</p>
+      ${bar}
+    </div>
+  </div>`;
 }
 
 function table(headers: string[], rows: string[], attributes = ""): string {
@@ -189,11 +277,12 @@ function seasonSection(season: TargetingSeason): string {
 
   return `<section class="panel" id="panel-league-${season.leagueId}" hidden>
     <h2>Season ${season.leagueId}</h2>
-    <div class="cards">${headlineCards}</div>
+    ${gradeCard(season)}
+    <details class="dense"><summary>Detailed numbers</summary>
+      <div class="cards">${headlineCards}</div>
+    </details>
     <h3>Gender flows</h3>
     ${table(["Thrower->Receiver", "Targets", "Expected targets"], flows)}
-    <h3>Relative-skill bands</h3>
-    ${table(["Band", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio"], bands)}
     <h3>Teams</h3>
     ${table(["Team", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio", "Expected woman share"], teams)}
     <h3>Throwers</h3>
@@ -210,6 +299,13 @@ function seasonSection(season: TargetingSeason): string {
     ${table(["Player", "Targets", "Opportunities", "Rate", "Percentile", "Sample"], receiverRows, `data-table-id="receivers-${season.leagueId}"`)}
     <h3>Data quality</h3>
     ${table(["Check", "Count"], qualityRows)}
+    <h3>Level 2: does similar skill close the gap?</h3>
+    <p class="muted">The same Woman/Open ratio computed within five relative-skill bands
+    (career salary per point, ranked within each division). The skill-adjusted ratio is
+    ${season.skillAdjusted.ratio === null ? "unavailable" : decimal(season.skillAdjusted.ratio, 3)}
+    ${interval(season.skillAdjusted.ratioInterval, 2)} against the unadjusted
+    ${season.unadjusted.ratio === null ? "unavailable" : decimal(season.unadjusted.ratio, 3)}.</p>
+    ${table(["Band", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio"], bands)}
   </section>`;
 }
 

@@ -150,7 +150,44 @@ describe("renderTargetingPage", () => {
     expect(html).toContain('data-sort-value="19"');
   });
 
-  it("keeps thrower and receiver samples separate", () => {    const throwerHead = html.indexOf("<h3>Throwers</h3>");
+  it("opens the panel with the grade card", () => {
+    // The fixture season has ratio 1.584 with interval [1.3, 1.9]: a real gap the other way.
+    expect(html).toMatch(/<div class="grade-card" data-grade="F">/);
+    expect(html).toContain("Women were targeted 58% more often than Open players");
+    expect(html).toContain('class="rc-parity"');
+    expect(html).toContain('class="rc-dot"');
+    expect(html).toContain(">1.30</div>");
+    expect(html).not.toContain("could be");
+  });
+
+  it("keeps skill language out of the grade card itself", () => {
+    const start = html.indexOf('class="grade-card"');
+    const end = html.indexOf("<details", start);
+    const card = html.slice(start, end);
+    expect(card).not.toContain("skill");
+  });
+
+  it("collapses the dense numbers into a details block", () => {
+    expect(html).toContain("<details");
+    expect(html).toContain("Open targets per 100 opportunities");
+  });
+
+  it("clamps the bar inside its axis", () => {
+    for (const match of html.matchAll(/style="left:(-?[\d.]+)%/g)) {
+      expect(Number(match[1])).toBeGreaterThanOrEqual(0);
+      expect(Number(match[1])).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("presents the skill bands as level 2, last", () => {
+    const bands = html.indexOf("Level 2");
+    const quality = html.indexOf("Data quality");
+    expect(bands).toBeGreaterThan(quality);
+    expect(html.slice(bands)).toContain("Woman/Open ratio");
+  });
+
+  it("keeps thrower and receiver samples separate", () => {
+    const throwerHead = html.indexOf("<h3>Throwers</h3>");
     const receiverHead = html.indexOf("<h3>Receivers</h3>");
     expect(throwerHead).toBeGreaterThan(-1);
     expect(receiverHead).toBeGreaterThan(throwerHead);
