@@ -237,6 +237,83 @@ describe("buildTargetingSeason", () => {
     db.close();
   });
 
+  it("counts each team's gender flows, passes, and a bootstrap interval", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "ReceiverW", rules: [["CATCH", 500, 0]] },
+              { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+              { player: "WomanPeer", rules: [["HOLD", 1000, 2]] },
+            ],
+            defense: [],
+          },
+          {
+            offense: [
+              { player: "WomanThrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "OpenReceiver", rules: [["CATCH", 500, 0]] },
+              { player: "OpenPeer2", rules: [["HOLD", 1000, 1]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+      {
+        league: 9,
+        week: 2,
+        points: [
+          {
+            offense: [],
+            defense: [
+              { player: "DefThrowerW", rules: [["COMPLETION", 500, 0]] },
+              { player: "DefReceiverO", rules: [["CATCH", 500, 0]] },
+            ],
+          },
+        ],
+      },
+    ]);
+    for (const [name, division] of [
+      ["Thrower", "open"],
+      ["ReceiverW", "women"],
+      ["OpenPeer", "open"],
+      ["WomanPeer", "women"],
+      ["WomanThrower", "women"],
+      ["OpenReceiver", "open"],
+      ["OpenPeer2", "open"],
+      ["DefThrowerW", "women"],
+      ["DefReceiverO", "open"],
+    ] as const) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap([
+      ["Thrower", "open"],
+      ["ReceiverW", "women"],
+      ["OpenPeer", "open"],
+      ["WomanPeer", "women"],
+      ["WomanThrower", "women"],
+      ["OpenReceiver", "open"],
+      ["OpenPeer2", "open"],
+      ["DefThrowerW", "women"],
+      ["DefReceiverO", "open"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    const home = season.teams.find((row) => row.team === "Home");
+    const away = season.teams.find((row) => row.team === "Away");
+    expect(home!.genderFlows).toEqual({ openOpen: 0, openWomen: 1, womenOpen: 1, womenWomen: 0 });
+    expect(home!.passes).toBe(2);
+    expect(away!.genderFlows).toEqual({ openOpen: 0, openWomen: 0, womenOpen: 1, womenWomen: 0 });
+    expect(away!.passes).toBe(1);
+    const [lo, hi] = home!.ratioInterval;
+    expect(lo).not.toBeNull();
+    expect(hi).not.toBeNull();
+    expect(lo!).toBeLessThanOrEqual(hi!);
+    db.close();
+  });
+
   it("gives the same intervals on repeated builds", () => {
     const db = buildFixtureStore(RATE_GAMES);
     for (const [name, division] of RATE_DIVISIONS) {
@@ -431,9 +508,12 @@ describe("targetingGrade", () => {
     }
   });
 
-  it("gives A+ to parity at or above 1.0 and A below it", () => {
+  it("caps parity grades at A regardless of direction, A+ only near-exact", () => {
     expect(targetingGrade(1.02, [0.98, 1.06]).letter).toBe("A+");
-    expect(targetingGrade(0.98, [0.95, 1.03]).letter).toBe("A");
+    expect(targetingGrade(0.98, [0.95, 1.03]).letter).toBe("A+");
+    expect(targetingGrade(1.001, [0.99, 1.02]).letter).toBe("A+");
+    expect(targetingGrade(1.04, [0.99, 1.08]).letter).toBe("A");
+    expect(targetingGrade(0.963, [0.89, 1.06]).letter).toBe("A");
   });
 
   it("declines to grade without an interval", () => {

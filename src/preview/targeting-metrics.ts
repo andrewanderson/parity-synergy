@@ -67,6 +67,10 @@ export type TargetingSeason = {
     women: TargetRate;
     ratio: number | null;
     expectedWomenShare: number | null;
+    genderFlows: { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
+    /** Recorded targets attributed to this team; the sum of genderFlows. */
+    passes: number;
+    ratioInterval: [number | null, number | null];
   }>;
   throwers: ThrowerTargetingRow[];
   receivers: ReceiverTargetingRow[];
@@ -275,7 +279,9 @@ export function targetingGrade(
     return { letter: "n/a", direction: "parity", gap: null };
   }
   if (lo <= 1.0 && hi >= 1.0) {
-    return { letter: ratio >= 1.0 ? "A+" : "A", direction: "parity", gap: null };
+    // Parity is the ideal in both directions (spec 6.7): A+ only near-exact.
+    const nearParity = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000 <= 0.02;
+    return { letter: nearParity ? "A+" : "A", direction: "parity", gap: null };
   }
   const gap = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000;
   const letter =
@@ -408,6 +414,7 @@ function teamBreakdown(
       women: RateAccumulator;
       expectedWomen: number;
       expectedEvents: number;
+      flows: { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
     }
   >();
   for (const event of events) {
@@ -416,8 +423,79 @@ function teamBreakdown(
     if (team === undefined || team === null) continue;
     let accumulator = byTeam.get(team);
     if (accumulator === undefined) {
-      accumulator = { open: emptyRate(), women: emptyRate(), expectedWomen: 0, expectedEvents: 0 };
+      accumulator = {
+        open: emptyRate(),
+        women: emptyRate(),
+        expectedWomen: 0,
+        expectedEvents: 0,
+        flows: { openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 },
+      };
       byTeam.set(team, accumulator);
+    }
+    const divisions = event.eligibleIds
+      .map((playerId) => facts.get(playerId)?.division)
+      .filter((division): division is PlayerDivision => division !== undefined && division !== null);
+    const throwerDivision = facts.get(event.throwerId)?.division;
+    const receiverDivision = facts.get(event.receiverId)?.division;
+    if (throwerDivision !== undefined && throwerDivision !== null
+      && receiverDivision !== undefined && receiverDivision !== null) {
+      const key = throwerDivision === "open"
+        ? (receiverDivision === "open" ? "openOpen" : "openWomen")
+        : (receiverDivision === "open" ? "womenOpen" : "womenWomen");
+      accumulator.flows[key] += 1;
+    }
+    if (divisions.length === 0) continue;
+    for (const division of divisions) (division === "open" ? accumulator.open : accumulator.women).opportunities += 1;
+    if (receiverDivision !== undefined && receiverDivision !== null) {
+      (receiverDivision === "open" ? accumulator.open : accumulator.women).targets += 1;
+    }
+    accumulator.expectedWomen += divisions.filter((division) => division === "women").length / divisions.length;
+    accumulator.expectedEvents += 1;
+  }
+  const intervals = teamBootstrapIntervals(events, teams, facts, leagueId);
+  return [...byTeam.entries()]
+    .map(([team, accumulator]) => {
+      const open = rateFrom(accumulator.open);
+      const women = rateFrom(accumulator.women);
+      const flows = accumulator.flows;
+      return {
+        team,
+        open,
+        women,
+        ratio: ratio(women, open),
+        expectedWomenShare: accumulator.expectedEvents > 0 ? accumulator.expectedWomen / accumulator.expectedEvents : null,
+        genderFlows: flows,
+        passes: flows.openOpen + flows.openWomen + flows.womenOpen + flows.womenWomen,
+        ratioInterval: intervals.get(team) ?? [null, null],
+      };
+    })
+    .sort((a, b) => a.team.localeCompare(b.team));
+}
+
+/**
+ * Per-team ratio intervals from the same game-level resampling the season
+ * headline uses: same seed, same replicate count.
+ */
+function teamBootstrapIntervals(
+  events: TargetingFacts["events"],
+  teams: Map<number, { offense: string | null; defense: string | null }>,
+  facts: Map<number, PlayerIdentityFacts>,
+  leagueId: number,
+): Map<string, [number | null, number | null]> {
+  const perGame = new Map<number, Map<string, { open: RateAccumulator; women: RateAccumulator }>>();
+  for (const event of events) {
+    const pointTeam = teams.get(event.pointId);
+    const team = event.line === "offense" ? pointTeam?.offense : pointTeam?.defense;
+    if (team === undefined || team === null) continue;
+    let game = perGame.get(event.gameId);
+    if (game === undefined) {
+      game = new Map();
+      perGame.set(event.gameId, game);
+    }
+    let accumulator = game.get(team);
+    if (accumulator === undefined) {
+      accumulator = { open: emptyRate(), women: emptyRate() };
+      game.set(team, accumulator);
     }
     const divisions = event.eligibleIds
       .map((playerId) => facts.get(playerId)?.division)
@@ -428,22 +506,44 @@ function teamBreakdown(
     if (receiverDivision !== undefined && receiverDivision !== null) {
       (receiverDivision === "open" ? accumulator.open : accumulator.women).targets += 1;
     }
-    accumulator.expectedWomen += divisions.filter((division) => division === "women").length / divisions.length;
-    accumulator.expectedEvents += 1;
   }
-  return [...byTeam.entries()]
-    .map(([team, accumulator]) => {
-      const open = rateFrom(accumulator.open);
-      const women = rateFrom(accumulator.women);
-      return {
-        team,
-        open,
-        women,
-        ratio: ratio(women, open),
-        expectedWomenShare: accumulator.expectedEvents > 0 ? accumulator.expectedWomen / accumulator.expectedEvents : null,
-      };
-    })
-    .sort((a, b) => a.team.localeCompare(b.team));
+  const gameIds = [...perGame.keys()];
+  if (gameIds.length === 0) return new Map();
+  const random = mulberry32(leagueId);
+  const samples = new Map<string, number[]>();
+  for (let replicate = 0; replicate < BOOTSTRAP_REPLICATES; replicate += 1) {
+    const sampled = new Map<string, { open: RateAccumulator; women: RateAccumulator }>();
+    for (let index = 0; index < gameIds.length; index += 1) {
+      const game = perGame.get(gameIds[Math.floor(random() * gameIds.length)]!)!;
+      for (const [team, accumulator] of game) {
+        let merged = sampled.get(team);
+        if (merged === undefined) {
+          merged = { open: emptyRate(), women: emptyRate() };
+          sampled.set(team, merged);
+        }
+        merged.open.targets += accumulator.open.targets;
+        merged.open.opportunities += accumulator.open.opportunities;
+        merged.women.targets += accumulator.women.targets;
+        merged.women.opportunities += accumulator.women.opportunities;
+      }
+    }
+    for (const [team, accumulator] of sampled) {
+      const value = ratio(rateFrom(accumulator.women), rateFrom(accumulator.open));
+      if (value === null || !Number.isFinite(value)) continue;
+      let list = samples.get(team);
+      if (list === undefined) {
+        list = [];
+        samples.set(team, list);
+      }
+      list.push(value);
+    }
+  }
+  const intervals = new Map<string, [number | null, number | null]>();
+  for (const [team, list] of samples) {
+    if (list.length === 0) continue;
+    intervals.set(team, interval(list));
+  }
+  return intervals;
 }
 
 function playerRows(
