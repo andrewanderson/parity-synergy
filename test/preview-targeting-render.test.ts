@@ -178,6 +178,17 @@ describe("renderTargetingPage", () => {
     expect(card).not.toContain("skill");
   });
 
+  it("speaks of parity, never of a 0 percent gap", () => {
+    for (const ratio of [1.0, 1.004, 0.996]) {
+      const page = renderTargetingPage({
+        seasons: [{ ...season, unadjusted: { ...season.unadjusted, ratio } }],
+        generatedAt: "2026-11-30T21:00:00.000Z",
+      });
+      expect(page).toContain("throwers chose women as often as Open players");
+      expect(page).not.toContain("0% more often");
+    }
+  });
+
   it("collapses the dense numbers into a details block", () => {
     expect(html).toContain("<details");
     expect(html).toContain("Open targets per 100 opportunities");

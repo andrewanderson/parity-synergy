@@ -247,6 +247,7 @@ export type TargetingGrade = {
 export function targetingGrade(ratio: number | null): TargetingGrade {
   if (ratio === null) return { letter: "n/a", direction: "parity", gap: null };
   const gap = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000;
+  if (gap === 0) return { letter: "A+", direction: "parity", gap: 0 };
   const letter =
     gap <= 0.05 ? "A+"
     : gap <= 0.1 ? "A"

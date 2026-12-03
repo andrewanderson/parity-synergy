@@ -509,6 +509,7 @@ describe("targetingGrade", () => {
     expect(targetingGrade(0.807)).toEqual({ letter: "C", direction: "under", gap: 0.193 });
     expect(targetingGrade(1.584).direction).toBe("over");
     expect(targetingGrade(1.584).letter).toBe("F");
+    expect(targetingGrade(1.0)).toEqual({ letter: "A+", direction: "parity", gap: 0 });
     expect(targetingGrade(null)).toEqual({ letter: "n/a", direction: "parity", gap: null });
   });
 });

@@ -166,14 +166,12 @@ const GRADE_COLOURS: Record<string, string> = {
   A: "#1c7c31",
   B: "#4f8a1e",
   C: "#a06a00",
-  "C-": "#b55d00",
   D: "#b03a1a",
-  "D-": "#8f1d12",
   F: "#5c0e07",
 };
 
 function gradeReason(grade: TargetingGrade): string {
-  if (grade.direction === "parity" || grade.gap === null) {
+  if (grade.direction === "parity" || grade.gap === null || Math.round(grade.gap * 100) === 0) {
     return "Picking among equally eligible players, throwers chose women as often as Open players";
   }
   const percent = Math.round(grade.gap * 100);

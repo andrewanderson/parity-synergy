@@ -383,14 +383,15 @@ Removed 2026-12-03, by decision of the report's reader. The report is an exact a
 Added 2026-12-03, revised from the grading conversation with the report's reader. Each season and each team gets a single at-a-glance verdict derived from the unadjusted Women/Open ratio `r` alone. The report records the season as played; it does not model re-runs, so there is no interval input to the grade and no parity claim:
 
 - `A+` at a gap of 5% or less (`|1.0 - r| <= 0.05`), `A` at 10% or less, `B` at 15% or less, `C` at 20% or less, `D` at 25% or less, `F` beyond 25%. Direction does not affect the letter: women being favoured more is also unequal targeting, so the grade measures equity, not advantage.
-- A null ratio (a division or team with no measurable rate) grades `n/a`.- The grade is symmetric: a ratio above 1.0 grades by its distance from parity in the other direction. It is a presentation device, not a test; the interval stays printed so a reader can see which grades rest on small samples.
+- A null ratio (a division or team with no measurable rate) grades `n/a`. The grade is symmetric: a ratio above 1.0 grades by its distance from parity in the other direction. It is a presentation device, not a test; the printed sample sizes are what show how thin a number is.
+- An exactly-even ratio grades `A+` with the parity sentence; a gap that rounds to 0% is spoken of as parity, never as "0% more often".
 - The grade card renders the letter large in a grade colour, one plain sentence ("Picking among equally eligible players, throwers chose Open players 19% more often than women", its women-favoured mirror, or "chose women as often as Open players" at parity; no skill language, no chance-talk), and a see-saw bar: symmetric axis 0.50-1.50 shared by the season cards and every team row, parity tick exactly centred, solid dot in the grade colour at the ratio. There is no whisker and no interval ends; the dot is the measured fact.
-- Grade colours: A green, B olive, C amber, C- dark amber, D orange-red, D- red, F dark red.
+- Grade colours: A+ and A green, B olive, C amber, D orange-red, F dark red.
 
 **Page structure**
 
 - Top of each season panel: the letter-grade card above.
-- Then: the dense headline numbers (both rates with samples and intervals, both ratios, expected women share) in a collapsed `<details>` block labelled as the detailed numbers, so they stay available without dominating.
+- Then: the dense headline numbers (both rates with samples, both ratios, expected women share) in a collapsed `<details>` block labelled as the detailed numbers, so they stay available without dominating.
 - Then: gender-flow matrix (single Thrower→Receiver pairing column, each row's targets marked against expectation).
 - Then: the teams section, one compact row per team: team name, letter grade from the same rubric, and the see-saw bar. Hovering a team shows a small card with the team's gender-flow counts, the ratio the dot sits on, and the team's total recorded passes; the dense per-team rates and samples live only there, not in columns.
 - Then: anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
