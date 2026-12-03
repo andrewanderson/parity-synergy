@@ -382,7 +382,7 @@ Headline rates and ratios carry 95% intervals from resampling whole games with r
 
 Added 2026-12-02, from the grading conversation with the report's reader. Each season gets a single at-a-glance verdict derived from the unadjusted Women/Open ratio `r` and its 95% interval `[lo, hi]`:
 
-- If `lo <= 1.0 <= hi` (parity inside the interval): `A+` when `r >= 1.0`, else `A`. Only this case may claim parity, because only here is the observed gap indistinguishable from chance.
+- If `lo <= 1.0 <= hi` (parity inside the interval): `A+` when the ratio is within 2% of 1.0 (`|1.0 - r| <= 0.02`), otherwise `A`. Direction does not affect the letter: women being favoured more is also unequal targeting, so the grade measures equity, not advantage. Only this case may claim parity, because only here is the observed gap indistinguishable from chance.
 - Otherwise the gap is `|1.0 - r|` and the bands are contiguous: `B` at 12% or less, `C` at 15% or less, `C-` at 18% or less, `D` at 22% or less, `D-` at 25% or less, `F` beyond 25%. A gap of 5% or less whose interval still excludes parity grades `B`: the letter reflects the measured distance, and the printed interval is what shows the gap is real.
 - The grade is symmetric: a ratio above 1.0 grades by its distance from parity in the other direction. It is a presentation device, not a test; the interval stays printed so a reader can see which grades rest on small samples.
 - The grade card renders the letter large in a grade colour, one plain sentence ("Picking among equally eligible players, throwers chose Open players 19% more often than women", its women-favoured mirror, or "chose women as often as Open players" at parity; no skill language, no chance-talk), and a see-saw bar: symmetric axis 0.70-1.30, parity tick exactly centred, solid dot in the grade colour at the ratio, whisker from `lo` to `hi` with both ends labelled. The dot sits at the measurement, not at the whisker's midpoint; bootstrap ranges are not symmetric around the estimate and the renderer must not pretend otherwise.
@@ -392,7 +392,9 @@ Added 2026-12-02, from the grading conversation with the report's reader. Each s
 
 - Top of each season panel: the letter-grade card above.
 - Then: the dense headline numbers (both rates with samples and intervals, both ratios, expected women share) in a collapsed `<details>` block labelled as the detailed numbers, so they stay available without dominating.
-- Then: gender-flow matrix (single Thrower→Receiver pairing column, each row's targets marked against expectation), team breakdown, anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
+- Then: gender-flow matrix (single Thrower→Receiver pairing column, each row's targets marked against expectation).
+- Then: the teams section, one compact row per team: team name, letter grade from the same rubric (using the team's own bootstrap interval), and the see-saw bar. Hovering a team shows a small card with the team's gender-flow counts, the ratio the dot sits on, and the team's total recorded passes; the dense per-team rates and samples live only there, not in columns.
+- Then: anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
 - Last: the relative-skill bands presented as the level-2 analysis, answering "does similar skill close the gap?".
 - Player pseudonyms are stable across seasons and derived from the canonical identity. Percentiles change by season.
 - Teams keep their real names. A player's team is still a property of a point, as in 6.3.
