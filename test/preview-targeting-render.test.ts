@@ -14,7 +14,7 @@ const season: TargetingSeason = {
     ratioInterval: [1.3, 1.9],
   },
   genderFlows: [
-    { thrower: "open", receiver: "open", targets: 80, expected: 70 },
+    { thrower: "open", receiver: "open", targets: 80, expected: 70.53 },
     { thrower: "open", receiver: "women", targets: 21, expected: 31 },
     { thrower: "women", receiver: "open", targets: 19, expected: 20 },
     { thrower: "women", receiver: "women", targets: 61, expected: 50 },
@@ -139,6 +139,12 @@ describe("renderTargetingPage", () => {
     expect(html).toContain(">Open-&gt;Open</td>");
     expect(html).toContain(">Woman-&gt;Woman</td>");
     expect(html).not.toMatch(/<td>(Open|Woman)<\/td><td>(Open|Woman)<\/td>/);
+  });
+
+  it("rounds each flow's expected targets to a whole number", () => {
+    expect(html).toContain(">71</td>");
+    expect(html).toContain('data-sort-value="70.53"');
+    expect(html).not.toContain(">70.53</td>");
   });
 
   it("marks each flow's targets against its expected value", () => {

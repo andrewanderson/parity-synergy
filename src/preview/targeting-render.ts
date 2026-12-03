@@ -217,7 +217,7 @@ function seasonSection(season: TargetingSeason): string {
   const flows = season.genderFlows.map(
     (flow) =>
       `<tr><td>${escapeXml(flowLabel(flow))}</td>
-       ${numCell(`${flowMarker(flow)} ${count(flow.targets)}`, flow.targets)}${numCell(decimal(flow.expected, 2), flow.expected)}</tr>`,
+       ${numCell(`${flowMarker(flow)} ${count(flow.targets)}`, flow.targets)}${numCell(count(Math.round(flow.expected)), flow.expected)}</tr>`,
   );
 
   const bands = season.skillBands.map(
