@@ -378,10 +378,22 @@ The 4 Open : 2 Women line shape is handled by the eligible-receiver pool, not by
 
 Headline rates and ratios carry 95% intervals from resampling whole games with replacement inside the league. The report never presents a single rate without its sample size.
 
+**Letter grade**
+
+Added 2026-12-02, from the grading conversation with the report's reader. Each season gets a single at-a-glance verdict derived from the unadjusted Women/Open ratio `r` and its 95% interval `[lo, hi]`:
+
+- If `lo <= 1.0 <= hi` (parity inside the interval): `A+` when `r >= 1.0`, else `A`. Only this case may claim parity, because only here is the observed gap indistinguishable from chance.
+- Otherwise the gap is `|1.0 - r|`: `B` at 6-12%, `C` at 13-15%, `C-` at 16-18%, `D` at 19-22%, `D-` at 23-25%, `F` beyond 25%. Gaps at or under 5% outside the interval are impossible to construct honestly and get no special letter.
+- The grade is symmetric: a ratio above 1.0 grades by its distance from parity in the other direction. It is a presentation device, not a test; the interval stays printed so a reader can see which grades rest on small samples.
+- The grade card renders the letter large in a grade colour, one plain sentence ("Women were targeted 19% less often than Open players" or "about as often"; no skill language, no chance-talk), and a see-saw bar: symmetric axis 0.70-1.30, parity tick exactly centred, solid dot in the grade colour at the ratio, whisker from `lo` to `hi` with both ends labelled. The dot sits at the measurement, not at the whisker's midpoint; bootstrap ranges are not symmetric around the estimate and the renderer must not pretend otherwise.
+- Grade colours: A green, B olive, C amber, C- dark amber, D orange-red, D- red, F dark red.
+
 **Page structure**
 
-- Top: the two headline answers, one unadjusted and one skill-adjusted, for each season.
-- Then: gender-flow matrix, relative-skill bands, team breakdown, anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
+- Top of each season panel: the letter-grade card above.
+- Then: the dense headline numbers (both rates with samples and intervals, both ratios, expected women share) in a collapsed `<details>` block labelled as the detailed numbers, so they stay available without dominating.
+- Then: gender-flow matrix (single Thrower→Receiver pairing column, each row's targets marked against expectation), team breakdown, anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
+- Last: the relative-skill bands presented as the level-2 analysis, answering "does similar skill close the gap?".
 - Player pseudonyms are stable across seasons and derived from the canonical identity. Percentiles change by season.
 - Teams keep their real names. A player's team is still a property of a point, as in 6.3.
 
