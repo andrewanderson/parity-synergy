@@ -42,6 +42,9 @@ const season: TargetingSeason = {
       women: { targets: 40, opportunities: 125, per100: 32 },
       ratio: 1.6,
       expectedWomenShare: 0.4,
+      genderFlows: { openOpen: 30, openWomen: 20, womenOpen: 15, womenWomen: 25 },
+      passes: 90,
+      ratioInterval: [1.2, 2.0] as [number, number],
     },
   ],
   throwers: [
@@ -198,14 +201,48 @@ describe("renderTargetingPage", () => {
       unadjusted: { ...season.unadjusted, ratio: 1.0, ratioInterval: [null, null] as [number | null, number | null] },
     };
     const html2 = renderTargetingPage({ seasons: [unavailable], generatedAt: "2026-11-30T21:00:00.000Z" });
-    expect(html2).toContain('data-grade="n/a"');
-    expect(html2).toContain("Rate unavailable for this season");
-    expect(html2).not.toContain('class="rc-track"');
+    const card = html2.slice(html2.indexOf('class="grade-card"'), html2.indexOf("<details"));
+    expect(card).toContain('data-grade="n/a"');
+    expect(card).toContain("Rate unavailable for this season");
+    expect(card).not.toContain('class="rc-track"');
     const html3 = renderTargetingPage({
       seasons: [{ ...season, unadjusted: { ...season.unadjusted, ratio: null, ratioInterval: [null, null] as [number | null, number | null] } }],
       generatedAt: "2026-11-30T21:00:00.000Z",
     });
     expect(html3).toContain('data-grade="n/a"');
+  });
+
+  it("shows each team as a grade row with a hover card", () => {
+    const start = html.indexOf('<h3>Teams</h3>');
+    const end = html.indexOf("<h3>", start + 5);
+    const section = html.slice(start, end);
+    expect(section).toContain('class="team-row"');
+    expect(section).toContain('data-grade="');
+    expect(section).toContain('class="rc-track"');
+    expect(section).toContain(">2.00</div>");
+    expect(section).not.toContain("Open rate");
+    expect(section).not.toContain("Expected woman share");
+    const hover = section.slice(section.indexOf('class="team-hover"'));
+    expect(hover).toContain("O-&gt;O");
+    expect(hover).toContain("Total recorded passes");
+  });
+
+  it("renders an unavailable team grade without a bar", () => {
+    const teams = [...season.teams, {
+      team: "Spare Team",
+      open: { targets: 0, opportunities: 0, per100: null },
+      women: { targets: 0, opportunities: 0, per100: null },
+      ratio: null,
+      expectedWomenShare: null,
+      genderFlows: { openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 },
+      passes: 0,
+      ratioInterval: [null, null] as [number | null, number | null],
+    }];
+    const html2 = renderTargetingPage({ seasons: [{ ...season, teams }], generatedAt: "2026-11-30T21:00:00.000Z" });
+    const section = html2.slice(html2.indexOf('<h3>Teams</h3>'));
+    expect(section).toContain('data-grade="n/a"');
+    expect(section).toContain("No interval for this team");
+    expect(section.slice(section.indexOf("Spare Team"), section.indexOf("Spare Team") + 1200)).not.toContain('class="rc-track"');
   });
 
   it("keeps thrower and receiver samples separate", () => {

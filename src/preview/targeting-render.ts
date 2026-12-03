@@ -62,6 +62,42 @@ const TARGETING_STYLE = `
 details.dense { margin: 4px 0 14px; }
 details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .muted { color: var(--muted); }
+.team-rows { display: flex; flex-direction: column; margin: 4px 0 16px; }
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  background: transparent;
+}
+.team-row:hover { background: rgba(27,27,26,0.04); }
+.team-name { width: 280px; font-size: 13px; flex-shrink: 0; }
+.team-grade { width: 34px; text-align: center; font-size: 24px; font-weight: 800; flex-shrink: 0; }
+.team-row .rc-track { flex: 1; margin-right: 8px; }
+.team-row .rc-parity-label { top: 13px; }
+.team-row .rc-end { top: 13px; }
+.team-row .rc-scale { display: none; }
+.team-hover {
+  display: none;
+  position: absolute;
+  right: 8px;
+  top: 100%;
+  z-index: 20;
+  width: 280px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+  font-size: 12px;
+}
+.team-row:hover .team-hover { display: block; }
+.mini-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 0 0 6px; }
+.mf { display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
+.tf-line { color: var(--muted); margin: 0; }
+.team-nobar { flex: 1; color: var(--muted); font-size: 12px; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
@@ -194,6 +230,45 @@ function gradeCard(season: TargetingSeason): string {
   </div>`;
 }
 
+function teamRow(season: TargetingSeason, entry: TargetingSeason["teams"][number]): string {
+  const grade = targetingGrade(entry.ratio, entry.ratioInterval);
+  const colour = GRADE_COLOURS[grade.letter] ?? "#1b1b1a";
+  const [lo, hi] = entry.ratioInterval;
+  const bar =
+    grade.letter === "n/a" || lo === null || hi === null
+      ? `<div class="team-nobar">No interval for this team</div>`
+      : `<div class="rc-track">
+      <div class="rc-parity"></div>
+      <div class="rc-parity-label">parity</div>
+      <div class="rc-whisker" style="left:${barPosition(lo).toFixed(2)}%;width:${(barPosition(hi) - barPosition(lo)).toFixed(2)}%"></div>
+      <div class="rc-dot" style="left:${barPosition(entry.ratio!).toFixed(2)}%;background:${colour}"></div>
+      <div class="rc-end" style="left:${barPosition(lo).toFixed(2)}%">${lo.toFixed(2)}</div>
+      <div class="rc-end" style="left:${barPosition(hi).toFixed(2)}%">${hi.toFixed(2)}</div>
+    </div>`;
+  const flows = entry.genderFlows;
+  const ratioText = entry.ratio === null ? "unavailable" : decimal(entry.ratio, 3);
+  const hover = `<div class="team-hover">
+    <div class="mini-flow">
+      <div class="mf"><span>O-&gt;O</span><b>${count(flows.openOpen)}</b></div>
+      <div class="mf"><span>O-&gt;W</span><b>${count(flows.openWomen)}</b></div>
+      <div class="mf"><span>W-&gt;O</span><b>${count(flows.womenOpen)}</b></div>
+      <div class="mf"><span>W-&gt;W</span><b>${count(flows.womenWomen)}</b></div>
+    </div>
+    <p class="tf-line">Score ${escapeXml(ratioText)} · Total recorded passes ${count(entry.passes)}</p>
+  </div>`;
+  return `<div class="team-row">
+    <div class="team-name">${escapeXml(entry.team)}</div>
+    <div class="team-grade" data-grade="${escapeXml(grade.letter)}" style="color:${colour}">${escapeXml(grade.letter)}</div>
+    ${bar}
+    ${hover}
+  </div>`;
+}
+
+function teamsSection(season: TargetingSeason): string {
+  const rows = season.teams.map((entry) => teamRow(season, entry)).join("\n");
+  return `<div class="team-rows">${rows}</div>`;
+}
+
 function table(headers: string[], rows: string[], attributes = ""): string {
   const head = headers.map((header, index) => `<th${index > 0 ? ' class="num"' : ""} data-sort>${escapeXml(header)}</th>`).join("");
   return `<table class="data-table" ${attributes}><thead><tr>${head}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
@@ -226,15 +301,6 @@ function seasonSection(season: TargetingSeason): string {
        ${numCell(rate(band.open), band.open.per100)}${numCell(rateSample(band.open), band.open.opportunities)}
        ${numCell(rate(band.women), band.women.per100)}${numCell(rateSample(band.women), band.women.opportunities)}
        ${numCell(band.ratio === null ? "unavailable" : decimal(band.ratio, 3), band.ratio)}</tr>`,
-  );
-
-  const teams = season.teams.map(
-    (team) =>
-      `<tr><td>${escapeXml(team.team)}</td>
-       ${numCell(rate(team.open), team.open.per100)}${numCell(rateSample(team.open), team.open.opportunities)}
-       ${numCell(rate(team.women), team.women.per100)}${numCell(rateSample(team.women), team.women.opportunities)}
-       ${numCell(team.ratio === null ? "unavailable" : decimal(team.ratio, 3), team.ratio)}
-       ${numCell(team.expectedWomenShare === null ? "unavailable" : decimal(team.expectedWomenShare, 3), team.expectedWomenShare)}</tr>`,
   );
 
   const throwerRows = season.throwers.map(
@@ -284,7 +350,7 @@ function seasonSection(season: TargetingSeason): string {
     <h3>Gender flows</h3>
     ${table(["Thrower->Receiver", "Targets", "Expected targets"], flows)}
     <h3>Teams</h3>
-    ${table(["Team", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio", "Expected woman share"], teams)}
+    ${teamsSection(season)}
     <h3>Throwers</h3>
     <div class="toolbar"><label for="filter-throwers-${season.leagueId}">Show</label>
       <select id="filter-throwers-${season.leagueId}" data-filter-table="throwers-${season.leagueId}">
