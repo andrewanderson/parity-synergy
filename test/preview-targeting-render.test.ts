@@ -159,7 +159,7 @@ describe("renderTargetingPage", () => {
   it("opens the panel with the grade card", () => {
     // The fixture season has ratio 1.584 with interval [1.3, 1.9]: a real gap the other way.
     expect(html).toMatch(/<div class="grade-card" data-grade="F">/);
-    expect(html).toContain("Women were targeted 58% more often than Open players");
+    expect(html).toContain("Picking among equally eligible players, throwers chose women 58% more often than Open players");
     expect(html).toContain('class="rc-parity"');
     expect(html).toContain('class="rc-dot"');
     expect(html).toContain(">1.30</div>");

@@ -152,12 +152,12 @@ const GRADE_COLOURS: Record<string, string> = {
 
 function gradeReason(grade: TargetingGrade): string {
   if (grade.direction === "parity" || grade.gap === null) {
-    return "Women were targeted about as often as Open players";
+    return "Picking among equally eligible players, throwers chose women as often as Open players";
   }
   const percent = Math.round(grade.gap * 100);
   return grade.direction === "under"
-    ? `Women were targeted ${percent}% less often than Open players`
-    : `Women were targeted ${percent}% more often than Open players`;
+    ? `Picking among equally eligible players, throwers chose Open players ${percent}% more often than women`
+    : `Picking among equally eligible players, throwers chose women ${percent}% more often than Open players`;
 }
 
 /** The at-a-glance verdict card: letter, one-line reason, and the see-saw bar. */
