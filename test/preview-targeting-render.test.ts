@@ -9,9 +9,6 @@ const season: TargetingSeason = {
     women: { targets: 80, opportunities: 250, per100: 32 },
     ratio: 1.584,
     expectedWomenShare: 0.4,
-    openInterval: [18, 22],
-    womenInterval: [28, 36],
-    ratioInterval: [1.3, 1.9],
   },
   genderFlows: [
     { thrower: "open", receiver: "open", targets: 80, expected: 70.53 },
@@ -24,9 +21,6 @@ const season: TargetingSeason = {
     women: { targets: 80, opportunities: 250, per100: 32 },
     ratio: 1.31,
     expectedWomenShare: 0.4,
-    openInterval: [18, 22],
-    womenInterval: [28, 36],
-    ratioInterval: [1.1, 1.6],
   },
   skillBands: [
     { band: "0-20", open: { targets: 10, opportunities: 100, per100: 10 }, women: { targets: 20, opportunities: 50, per100: 40 }, ratio: 4 },
@@ -44,7 +38,6 @@ const season: TargetingSeason = {
       expectedWomenShare: 0.4,
       genderFlows: { openOpen: 30, openWomen: 20, womenOpen: 15, womenWomen: 25 },
       passes: 90,
-      ratioInterval: [1.2, 2.0] as [number, number],
     },
   ],
   throwers: [
@@ -97,11 +90,10 @@ describe("renderTargetingPage", () => {
     expect(html).not.toContain("covers every intended throw");
   });
 
-  it("prints both headlines with sample sizes and intervals", () => {
+  it("prints both headlines with sample sizes and expected shares", () => {
     expect(html).toContain("Open targets per 100 opportunities");
     expect(html).toContain("Woman targets per 100 opportunities");
     expect(html).toContain("1.584");
-    expect(html).toContain("95% 1.3 to 1.9");
     expect(html).toContain("1.31");
     expect(html).toContain("101 targets");
     expect(html).toContain("500 opportunities");
@@ -160,15 +152,23 @@ describe("renderTargetingPage", () => {
   });
 
   it("opens the panel with the grade card", () => {
-    // The fixture season has ratio 1.584 with interval [1.3, 1.9]: a real gap the other way.
+    // The fixture season has ratio 1.584: a real gap the other way.
     expect(html).toMatch(/<div class="grade-card" data-grade="F">/);
     expect(html).toContain("Picking among equally eligible players, throwers chose women 58% more often than Open players");
     expect(html).toContain('class="rc-parity"');
     expect(html).toContain('class="rc-dot"');
-    expect(html).toContain(">1.30</div>");
     expect(html).toContain("0.50 Open targeted more");
     expect(html).toContain("1.50 Women targeted more");
     expect(html).not.toContain("could be");
+  });
+
+  it("records facts without any interval apparatus", () => {
+    expect(html).not.toContain("95%");
+    expect(html).not.toContain("interval");
+    expect(html).not.toContain("resample");
+    expect(html).not.toContain('class="rc-whisker"');
+    expect(html).not.toContain('class="rc-end"');
+    expect(html).toContain("targets / 500 opportunities");
   });
 
   it("keeps skill language out of the grade card itself", () => {
@@ -197,21 +197,16 @@ describe("renderTargetingPage", () => {
     expect(html.slice(bands)).toContain("Woman/Open ratio");
   });
 
-  it("renders the unavailable card without a bar when the ratio or interval is missing", () => {
+  it("renders the unavailable card without a bar when the ratio is missing", () => {
     const unavailable = {
       ...season,
-      unadjusted: { ...season.unadjusted, ratio: 1.0, ratioInterval: [null, null] as [number | null, number | null] },
+      unadjusted: { ...season.unadjusted, ratio: null },
     };
     const html2 = renderTargetingPage({ seasons: [unavailable], generatedAt: "2026-11-30T21:00:00.000Z" });
     const card = html2.slice(html2.indexOf('class="grade-card"'), html2.indexOf("<details"));
     expect(card).toContain('data-grade="n/a"');
     expect(card).toContain("Rate unavailable for this season");
     expect(card).not.toContain('class="rc-track"');
-    const html3 = renderTargetingPage({
-      seasons: [{ ...season, unadjusted: { ...season.unadjusted, ratio: null, ratioInterval: [null, null] as [number | null, number | null] } }],
-      generatedAt: "2026-11-30T21:00:00.000Z",
-    });
-    expect(html3).toContain('data-grade="n/a"');
   });
 
   it("shows each team as a grade row with a hover card", () => {
@@ -221,7 +216,6 @@ describe("renderTargetingPage", () => {
     expect(section).toContain('class="team-row"');
     expect(section).toContain('data-grade="');
     expect(section).toContain('class="rc-track"');
-    expect(section).toContain(">2.00</div>");
     expect(section).not.toContain("Open rate");
     expect(section).not.toContain("Expected woman share");
     const hover = section.slice(section.indexOf('class="team-hover"'));
@@ -238,12 +232,11 @@ describe("renderTargetingPage", () => {
       expectedWomenShare: null,
       genderFlows: { openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 },
       passes: 0,
-      ratioInterval: [null, null] as [number | null, number | null],
     }];
     const html2 = renderTargetingPage({ seasons: [{ ...season, teams }], generatedAt: "2026-11-30T21:00:00.000Z" });
     const section = html2.slice(html2.indexOf('<h3>Teams</h3>'));
     expect(section).toContain('data-grade="n/a"');
-    expect(section).toContain("No interval for this team");
+    expect(section).toContain("Rate unavailable for this team");
     expect(section.slice(section.indexOf("Spare Team"), section.indexOf("Spare Team") + 1200)).not.toContain('class="rc-track"');
   });
 
