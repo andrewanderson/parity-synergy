@@ -270,9 +270,11 @@ export function targetingGrade(
   ratio: number | null,
   interval: [number | null, number | null],
 ): TargetingGrade {
-  if (ratio === null) return { letter: "n/a", direction: "parity", gap: null };
   const [lo, hi] = interval;
-  if (lo !== null && hi !== null && lo <= 1.0 && hi >= 1.0) {
+  if (ratio === null || lo === null || hi === null) {
+    return { letter: "n/a", direction: "parity", gap: null };
+  }
+  if (lo <= 1.0 && hi >= 1.0) {
     return { letter: ratio >= 1.0 ? "A+" : "A", direction: "parity", gap: null };
   }
   const gap = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000;

@@ -436,6 +436,12 @@ describe("targetingGrade", () => {
     expect(targetingGrade(0.98, [0.95, 1.03]).letter).toBe("A");
   });
 
+  it("declines to grade without an interval", () => {
+    expect(targetingGrade(1.0, [null, null]).letter).toBe("n/a");
+    expect(targetingGrade(0.98, [null, null]).letter).toBe("n/a");
+    expect(targetingGrade(0.98, [null, null]).direction).toBe("parity");
+  });
+
   it("straddles every band boundary on the correct side", () => {
     expect(targetingGrade(0.88, [0.86, 0.9]).letter).toBe("B");
     expect(targetingGrade(0.87, [0.85, 0.89]).letter).toBe("C");
@@ -445,6 +451,7 @@ describe("targetingGrade", () => {
     expect(targetingGrade(0.81, [0.79, 0.83]).letter).toBe("D");
     expect(targetingGrade(0.78, [0.76, 0.8]).letter).toBe("D");
     expect(targetingGrade(0.77, [0.75, 0.79]).letter).toBe("D-");
+    expect(targetingGrade(0.75, [0.73, 0.77]).letter).toBe("D-");
     expect(targetingGrade(0.74, [0.72, 0.76]).letter).toBe("F");
   });
 

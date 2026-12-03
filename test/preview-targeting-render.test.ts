@@ -186,6 +186,22 @@ describe("renderTargetingPage", () => {
     expect(html.slice(bands)).toContain("Woman/Open ratio");
   });
 
+  it("renders the unavailable card without a bar when the ratio or interval is missing", () => {
+    const unavailable = {
+      ...season,
+      unadjusted: { ...season.unadjusted, ratio: 1.0, ratioInterval: [null, null] as [number | null, number | null] },
+    };
+    const html2 = renderTargetingPage({ seasons: [unavailable], generatedAt: "2026-11-30T21:00:00.000Z" });
+    expect(html2).toContain('data-grade="n/a"');
+    expect(html2).toContain("Rate unavailable for this season");
+    expect(html2).not.toContain('class="rc-track"');
+    const html3 = renderTargetingPage({
+      seasons: [{ ...season, unadjusted: { ...season.unadjusted, ratio: null, ratioInterval: [null, null] as [number | null, number | null] } }],
+      generatedAt: "2026-11-30T21:00:00.000Z",
+    });
+    expect(html3).toContain('data-grade="n/a"');
+  });
+
   it("keeps thrower and receiver samples separate", () => {
     const throwerHead = html.indexOf("<h3>Throwers</h3>");
     const receiverHead = html.indexOf("<h3>Receivers</h3>");
