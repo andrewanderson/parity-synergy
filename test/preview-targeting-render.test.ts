@@ -166,6 +166,8 @@ describe("renderTargetingPage", () => {
     expect(html).toContain('class="rc-parity"');
     expect(html).toContain('class="rc-dot"');
     expect(html).toContain(">1.30</div>");
+    expect(html).toContain("0.50 Open targeted more");
+    expect(html).toContain("1.50 Women targeted more");
     expect(html).not.toContain("could be");
   });
 

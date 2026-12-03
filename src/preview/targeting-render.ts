@@ -167,8 +167,8 @@ function headlineCard(title: string, headline: TargetingSeason["unadjusted"], ki
 }
 
 /** The bar axis is fixed and symmetric around parity (spec 6.7). */
-const BAR_LOW = 0.7;
-const BAR_HIGH = 1.3;
+const BAR_LOW = 0.5;
+const BAR_HIGH = 1.5;
 
 function barPosition(value: number): number {
   const percent = ((value - BAR_LOW) / (BAR_HIGH - BAR_LOW)) * 100;
@@ -220,7 +220,7 @@ function gradeCard(season: TargetingSeason): string {
       <div class="rc-end" style="left:${barPosition(lo).toFixed(2)}%">${lo.toFixed(2)}</div>
       <div class="rc-end" style="left:${barPosition(hi).toFixed(2)}%">${hi.toFixed(2)}</div>
     </div>
-    <div class="rc-scale"><span>0.70 Open targeted more</span><span>1.30 Women targeted more</span></div>`;
+    <div class="rc-scale"><span>0.50 Open targeted more</span><span>1.50 Women targeted more</span></div>`;
   return `<div class="grade-card" data-grade="${escapeXml(grade.letter)}">
     <div class="grade-letter" style="color:${colour}">${escapeXml(grade.letter)}</div>
     <div class="grade-body"><b>Season ${season.leagueId}</b>
