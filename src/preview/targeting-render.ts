@@ -76,7 +76,7 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .team-row .rc-track { flex: 1; margin-right: 8px; }
 .team-row .rc-parity-label { top: 13px; }
 .team-row .rc-scale { display: none; }
-.team-hover {
+.hover-card {
   display: none;
   position: absolute;
   right: 8px;
@@ -90,9 +90,11 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   box-shadow: 0 4px 14px rgba(0,0,0,0.15);
   font-size: 12px;
 }
-.team-row:hover .team-hover { display: block; }
+.team-row:hover .hover-card, .bar-wrap:hover .hover-card { display: block; }
+.bar-wrap { position: relative; }
 .mini-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 0 0 6px; }
 .mf { display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
+.mf-exp { color: var(--muted); font-weight: 400; }
 .tf-line { color: var(--muted); margin: 0; }
 .team-nobar { flex: 1; color: var(--muted); font-size: 12px; }
 `;
@@ -180,6 +182,52 @@ function gradeReason(grade: TargetingGrade): string {
     : `Picking among equally eligible players, throwers chose women ${percent}% more often than Open players`;
 }
 
+/** ↑ above expectation, ↓ below, ≈ within 5% of it. */
+function flowMarker(observed: number, expected: number): string {
+  if (Math.abs(observed - expected) <= 0.05 * expected) return "≈";
+  return observed > expected ? "↑" : "↓";
+}
+
+type FlowPair = { thrower: "open" | "women"; receiver: "open" | "women" };
+
+function flowLabel(flow: FlowPair): string {
+  return `${flow.thrower === "open" ? "Open" : "Woman"}->${flow.receiver === "open" ? "Open" : "Woman"}`;
+}
+
+/** One hover-cell flow: the marker carries its sample; expectation sits beside it. */
+function flowCell(label: string, observed: number, expected: number): string {
+  const expectedText = expected > 0
+    ? ` <span class="mf-exp">${escapeXml(count(Math.round(expected)))} expected</span>`
+    : "";
+  return `<div class="mf"><span>${escapeXml(label)}</span><b>${flowMarker(observed, expected)} ${escapeXml(count(observed))}${expectedText}</b></div>`;
+}
+
+/** The four flow cells shared by the team and season hover cards. */
+type FlowCountKey = "openOpen" | "openWomen" | "womenOpen" | "womenWomen";
+
+function flowCountKey(flow: FlowPair): FlowCountKey {
+  return `${flow.thrower === "open" ? "open" : "women"}${flow.receiver === "open" ? "Open" : "Women"}`;
+}
+
+function flowGrid(flows: FlowPair[], observed: (flow: FlowPair) => number, expected: (flow: FlowPair) => number): string {
+  const short = (flow: FlowPair): string =>
+    `${flow.thrower === "open" ? "O" : "W"}->${flow.receiver === "open" ? "O" : "W"}`;
+  return `<div class="mini-flow">${flows
+    .map((flow) => flowCell(short(flow), observed(flow), expected(flow)))
+    .join("")}</div>`;
+}
+
+/** The signed percentage a flow sits over or under its expectation. */
+function flowPercent(observed: number, expected: number): number | null {
+  return expected === 0 ? null : ((observed - expected) / expected) * 100;
+}
+
+function percentCell(value: number | null): string {
+  if (value === null) return numCell("unavailable", null);
+  const rounded = Math.round(value);
+  return numCell(`${rounded > 0 ? "+" : ""}${rounded}%`, value);
+}
+
 /** The at-a-glance verdict card: letter, one-line reason, and the see-saw bar. */
 function gradeCard(season: TargetingSeason): string {
   const headline = season.unadjusted;
@@ -192,10 +240,13 @@ function gradeCard(season: TargetingSeason): string {
         <p class="grade-reason">Rate unavailable for this season.</p></div>
     </div>`;
   }
-  const bar = `<div class="rc-track">
-      <div class="rc-parity"></div>
-      <div class="rc-parity-label">parity 1.00</div>
-      <div class="rc-dot" style="left:${barPosition(headline.ratio!).toFixed(2)}%;background:${colour}"></div>
+  const bar = `<div class="bar-wrap">
+      <div class="rc-track">
+        <div class="rc-parity"></div>
+        <div class="rc-parity-label">parity 1.00</div>
+        <div class="rc-dot" style="left:${barPosition(headline.ratio!).toFixed(2)}%;background:${colour}"></div>
+      </div>
+      ${seasonHoverCard(season)}
     </div>
     <div class="rc-scale"><span>0.50 Open targeted more</span><span>1.50 Women targeted more</span></div>`;
   return `<div class="grade-card" data-grade="${escapeXml(grade.letter)}">
@@ -204,6 +255,23 @@ function gradeCard(season: TargetingSeason): string {
       <p class="grade-reason">${escapeXml(gradeReason(grade))}.</p>
       ${bar}
     </div>
+  </div>`;
+}
+
+/** The season hover card: the same shape as a team's, over the season's own flows. */
+function seasonHoverCard(season: TargetingSeason): string {
+  const order: FlowPair[] = [
+    { thrower: "open", receiver: "open" },
+    { thrower: "open", receiver: "women" },
+    { thrower: "women", receiver: "open" },
+    { thrower: "women", receiver: "women" },
+  ];
+  const byFlow = new Map(season.genderFlows.map((flow) => [`${flow.thrower}->${flow.receiver}`, flow]));
+  const ratioText = season.unadjusted.ratio === null ? "unavailable" : decimal(season.unadjusted.ratio, 3);
+  const passes = season.genderFlows.reduce((sum, flow) => sum + flow.targets, 0);
+  return `<div class="hover-card">
+    ${flowGrid(order, (flow) => byFlow.get(`${flow.thrower}->${flow.receiver}`)?.targets ?? 0, (flow) => byFlow.get(`${flow.thrower}->${flow.receiver}`)?.expected ?? 0)}
+    <p class="tf-line">Score ${escapeXml(ratioText)} · Total recorded passes ${count(passes)}</p>
   </div>`;
 }
 
@@ -219,14 +287,19 @@ function teamRow(entry: TargetingSeason["teams"][number]): string {
       <div class="rc-dot" style="left:${barPosition(entry.ratio!).toFixed(2)}%;background:${colour}"></div>
     </div>`;
   const flows = entry.genderFlows;
+  const expected = entry.expectedFlows;
   const ratioText = entry.ratio === null ? "unavailable" : decimal(entry.ratio, 3);
-  const hover = `<div class="team-hover">
-    <div class="mini-flow">
-      <div class="mf"><span>O-&gt;O</span><b>${count(flows.openOpen)}</b></div>
-      <div class="mf"><span>O-&gt;W</span><b>${count(flows.openWomen)}</b></div>
-      <div class="mf"><span>W-&gt;O</span><b>${count(flows.womenOpen)}</b></div>
-      <div class="mf"><span>W-&gt;W</span><b>${count(flows.womenWomen)}</b></div>
-    </div>
+  const hover = `<div class="hover-card">
+    ${flowGrid(
+      [
+        { thrower: "open", receiver: "open" },
+        { thrower: "open", receiver: "women" },
+        { thrower: "women", receiver: "open" },
+        { thrower: "women", receiver: "women" },
+      ],
+      (flow) => flows[flowCountKey(flow)],
+      (flow) => expected[flowCountKey(flow)],
+    )}
     <p class="tf-line">Score ${escapeXml(ratioText)} · Total recorded passes ${count(entry.passes)}</p>
   </div>`;
   return `<div class="team-row">
@@ -257,15 +330,11 @@ function seasonSection(season: TargetingSeason): string {
 
   const flowLabel = (flow: TargetingSeason["genderFlows"][number]): string =>
     `${flow.thrower === "open" ? "Open" : "Woman"}->${flow.receiver === "open" ? "Open" : "Woman"}`;
-  /** ↑ above expected, ↓ below, ≈ within 5% of expected. */
-  const flowMarker = (flow: TargetingSeason["genderFlows"][number]): string => {
-    if (Math.abs(flow.targets - flow.expected) <= 0.05 * flow.expected) return "≈";
-    return flow.targets > flow.expected ? "↑" : "↓";
-  };
   const flows = season.genderFlows.map(
     (flow) =>
       `<tr><td>${escapeXml(flowLabel(flow))}</td>
-       ${numCell(`${flowMarker(flow)} ${count(flow.targets)}`, flow.targets)}${numCell(count(Math.round(flow.expected)), flow.expected)}</tr>`,
+       ${numCell(`${flowMarker(flow.targets, flow.expected)} ${count(flow.targets)}`, flow.targets)}${numCell(count(Math.round(flow.expected)), flow.expected)}
+       ${percentCell(flowPercent(flow.targets, flow.expected))}</tr>`,
   );
 
   const bands = season.skillBands.map(
@@ -321,7 +390,7 @@ function seasonSection(season: TargetingSeason): string {
       <div class="cards">${headlineCards}</div>
     </details>
     <h3>Gender flows</h3>
-    ${table(["Thrower->Receiver", "Targets", "Expected targets"], flows)}
+    ${table(["Thrower->Receiver", "Targets", "Expected targets", "Vs expected"], flows)}
     <h3>Teams</h3>
     ${teamsSection(season)}
     <h3>Throwers</h3>

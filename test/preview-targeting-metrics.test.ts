@@ -59,6 +59,57 @@ const RATE_DIVISIONS: Array<[string, "open" | "women"]> = [
   ["OpenPeer2", "open"],
 ];
 
+const FLOW_GAMES: FixtureGame[] = [
+  {
+    league: 9,
+    week: 1,
+    points: [
+      {
+        offense: [
+          { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+          { player: "ReceiverW", rules: [["CATCH", 500, 0]] },
+          { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+          { player: "WomanPeer", rules: [["HOLD", 1000, 2]] },
+        ],
+        defense: [],
+      },
+      {
+        offense: [
+          { player: "WomanThrower", rules: [["COMPLETION", 500, 0]] },
+          { player: "OpenReceiver", rules: [["CATCH", 500, 0]] },
+          { player: "OpenPeer2", rules: [["HOLD", 1000, 1]] },
+        ],
+        defense: [],
+      },
+    ],
+  },
+  {
+    league: 9,
+    week: 2,
+    points: [
+      {
+        offense: [],
+        defense: [
+          { player: "DefThrowerW", rules: [["COMPLETION", 500, 0]] },
+          { player: "DefReceiverO", rules: [["CATCH", 500, 0]] },
+        ],
+      },
+    ],
+  },
+];
+
+const FLOW_DIVISIONS: Array<[string, "open" | "women"]> = [
+  ["Thrower", "open"],
+  ["ReceiverW", "women"],
+  ["OpenPeer", "open"],
+  ["WomanPeer", "women"],
+  ["WomanThrower", "women"],
+  ["OpenReceiver", "open"],
+  ["OpenPeer2", "open"],
+  ["DefThrowerW", "women"],
+  ["DefReceiverO", "open"],
+];
+
 describe("buildTargetingSeason", () => {
   it("computes rates from each division's own opportunities", () => {
     const db = buildFixtureStore(RATE_GAMES);
@@ -238,68 +289,11 @@ describe("buildTargetingSeason", () => {
   });
 
   it("counts each team's gender flows and passes", () => {
-    const db = buildFixtureStore([
-      {
-        league: 9,
-        week: 1,
-        points: [
-          {
-            offense: [
-              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
-              { player: "ReceiverW", rules: [["CATCH", 500, 0]] },
-              { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
-              { player: "WomanPeer", rules: [["HOLD", 1000, 2]] },
-            ],
-            defense: [],
-          },
-          {
-            offense: [
-              { player: "WomanThrower", rules: [["COMPLETION", 500, 0]] },
-              { player: "OpenReceiver", rules: [["CATCH", 500, 0]] },
-              { player: "OpenPeer2", rules: [["HOLD", 1000, 1]] },
-            ],
-            defense: [],
-          },
-        ],
-      },
-      {
-        league: 9,
-        week: 2,
-        points: [
-          {
-            offense: [],
-            defense: [
-              { player: "DefThrowerW", rules: [["COMPLETION", 500, 0]] },
-              { player: "DefReceiverO", rules: [["CATCH", 500, 0]] },
-            ],
-          },
-        ],
-      },
-    ]);
-    for (const [name, division] of [
-      ["Thrower", "open"],
-      ["ReceiverW", "women"],
-      ["OpenPeer", "open"],
-      ["WomanPeer", "women"],
-      ["WomanThrower", "women"],
-      ["OpenReceiver", "open"],
-      ["OpenPeer2", "open"],
-      ["DefThrowerW", "women"],
-      ["DefReceiverO", "open"],
-    ] as const) {
+    const db = buildFixtureStore(FLOW_GAMES);
+    for (const [name, division] of FLOW_DIVISIONS) {
       db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
     }
-    const identities = identityMap([
-      ["Thrower", "open"],
-      ["ReceiverW", "women"],
-      ["OpenPeer", "open"],
-      ["WomanPeer", "women"],
-      ["WomanThrower", "women"],
-      ["OpenReceiver", "open"],
-      ["OpenPeer2", "open"],
-      ["DefThrowerW", "women"],
-      ["DefReceiverO", "open"],
-    ]);
+    const identities = identityMap(FLOW_DIVISIONS);
     const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
     const home = season.teams.find((row) => row.team === "Home");
     const away = season.teams.find((row) => row.team === "Away");
@@ -307,6 +301,26 @@ describe("buildTargetingSeason", () => {
     expect(home!.passes).toBe(2);
     expect(away!.genderFlows).toEqual({ openOpen: 0, openWomen: 0, womenOpen: 1, womenWomen: 0 });
     expect(away!.passes).toBe(1);
+    db.close();
+  });
+
+  it("gives each team its own expected gender flows from its eligible pools", () => {
+    const db = buildFixtureStore(FLOW_GAMES);
+    for (const [name, division] of FLOW_DIVISIONS) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap(FLOW_DIVISIONS);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    const home = season.teams.find((row) => row.team === "Home")!;
+    const away = season.teams.find((row) => row.team === "Away")!;
+    // Point 1: thrower Open, eligible [W, O, W] -> O->O 1/3, O->W 2/3.
+    // Point 2: thrower Woman, eligible [O, O] -> W->O 1, W->W 0.
+    // Game 2 (Away, defence): thrower Woman, eligible [O] -> W->O 1.
+    expect(home.expectedFlows.openOpen).toBeCloseTo(1 / 3, 6);
+    expect(home.expectedFlows.openWomen).toBeCloseTo(2 / 3, 6);
+    expect(home.expectedFlows.womenOpen).toBeCloseTo(1, 6);
+    expect(home.expectedFlows.womenWomen).toBe(0);
+    expect(away.expectedFlows).toEqual({ openOpen: 0, openWomen: 0, womenOpen: 1, womenWomen: 0 });
     db.close();
   });
 

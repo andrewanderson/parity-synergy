@@ -37,6 +37,7 @@ const season: TargetingSeason = {
       ratio: 1.6,
       expectedWomenShare: 0.4,
       genderFlows: { openOpen: 30, openWomen: 20, womenOpen: 15, womenWomen: 25 },
+      expectedFlows: { openOpen: 25, openWomen: 25, womenOpen: 15.2, womenWomen: 30 },
       passes: 90,
     },
   ],
@@ -229,9 +230,25 @@ describe("renderTargetingPage", () => {
     expect(section).toContain('class="rc-track"');
     expect(section).not.toContain("Open rate");
     expect(section).not.toContain("Expected woman share");
-    const hover = section.slice(section.indexOf('class="team-hover"'));
+    const hover = section.slice(section.indexOf('class="hover-card"'));
     expect(hover).toContain("O-&gt;O");
     expect(hover).toContain("Total recorded passes");
+  });
+
+  it("marks each team's flows above, below, or at its own expectation in the hover", () => {
+    const start = html.indexOf('<h3>Teams</h3>');
+    const end = html.indexOf("<h3>", start + 5);
+    const section = html.slice(start, end);
+    const hover = section.slice(section.indexOf('class="hover-card"'));
+    // 30 observed against an expectation of 25, 20 against 25, 15 against
+    // 15.2 (within 5 percent), 25 against 30.
+    expect(hover).toContain("↑ 30");
+    expect(hover).toContain("↓ 20");
+    expect(hover).toContain("≈ 15");
+    expect(hover).toContain("↓ 25");
+    expect(hover).toContain("25 expected");
+    expect(hover).toContain("15 expected");
+    expect(hover).not.toMatch(/\b0 expected/);
   });
 
   it("renders an unavailable team grade without a bar", () => {
@@ -242,6 +259,7 @@ describe("renderTargetingPage", () => {
       ratio: null,
       expectedWomenShare: null,
       genderFlows: { openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 },
+      expectedFlows: { openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 },
       passes: 0,
     }];
     const html2 = renderTargetingPage({ seasons: [{ ...season, teams }], generatedAt: "2026-11-30T21:00:00.000Z" });
@@ -249,6 +267,46 @@ describe("renderTargetingPage", () => {
     expect(section).toContain('data-grade="n/a"');
     expect(section).toContain("Rate unavailable for this team");
     expect(section.slice(section.indexOf("Spare Team"), section.indexOf("Spare Team") + 1200)).not.toContain('class="rc-track"');
+  });
+
+  it("gives the season's see-saw bar a hover card like the team rows have", () => {
+    const card = html.slice(html.indexOf('class="grade-card"'), html.indexOf("<details"));
+    expect(card).toContain('class="bar-wrap"');
+    const hover = card.slice(card.indexOf('class="hover-card"'));
+    // The season's flows against the season's expectations.
+    expect(hover).toContain("↑ 80");
+    expect(hover).toContain("↓ 21");
+    expect(hover).toContain("≈ 19");
+    expect(hover).toContain("↑ 61");
+    expect(hover).toContain("71 expected");
+    expect(hover).toContain("Score 1.584");
+    expect(hover).toContain("Total recorded passes 181");
+  });
+
+  it("shows each gender flow's percentage over or under expectation", () => {
+    expect(html).toContain("Vs expected</th>");
+    // (80-70.53)/70.53, (21-31)/31, (19-20)/20, (61-50)/50.
+    expect(html).toContain("+13%");
+    expect(html).toContain("-32%");
+    expect(html).toContain("-5%");
+    expect(html).toContain("+22%");
+    expect(html).toContain('data-sort-value="13.4');
+  });
+
+  it("shows no percentage when a flow has no expectation", () => {
+    const html2 = renderTargetingPage({
+      seasons: [{
+        ...season,
+        genderFlows: [
+          { thrower: "open", receiver: "open", targets: 0, expected: 0 },
+          ...season.genderFlows.slice(1),
+        ],
+      }],
+      generatedAt: "2026-11-30T21:00:00.000Z",
+    });
+    const flows = html2.slice(html2.indexOf("<h3>Gender flows</h3>"), html2.indexOf("<h3>Teams</h3>"));
+    expect(flows).toContain(">unavailable</td>");
+    expect(flows).toContain('data-sort-value=""');
   });
 
   it("keeps thrower and receiver samples separate", () => {

@@ -65,6 +65,8 @@ export type TargetingSeason = {
     ratio: number | null;
     expectedWomenShare: number | null;
     genderFlows: { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
+    /** Each flow's expectation from this team's own eligible-receiver pools. */
+    expectedFlows: { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
     /** Recorded targets attributed to this team; the sum of genderFlows. */
     passes: number;
   }>;
@@ -364,6 +366,10 @@ function pointTeams(db: Db, leagueId: number): Map<number, { offense: string | n
   return new Map(rows.map((row) => [row.point_id, { offense: row.offense_team, defense: row.defense_team }]));
 }
 
+type FlowAccumulator = { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
+
+const emptyFlows = (): FlowAccumulator => ({ openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 });
+
 function teamBreakdown(
   db: Db,
   leagueId: number,
@@ -378,7 +384,8 @@ function teamBreakdown(
       women: RateAccumulator;
       expectedWomen: number;
       expectedEvents: number;
-      flows: { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
+      flows: FlowAccumulator;
+      expectedFlows: FlowAccumulator;
     }
   >();
   for (const event of events) {
@@ -392,7 +399,8 @@ function teamBreakdown(
         women: emptyRate(),
         expectedWomen: 0,
         expectedEvents: 0,
-        flows: { openOpen: 0, openWomen: 0, womenOpen: 0, womenWomen: 0 },
+        flows: emptyFlows(),
+        expectedFlows: emptyFlows(),
       };
       byTeam.set(team, accumulator);
     }
@@ -409,6 +417,16 @@ function teamBreakdown(
       accumulator.flows[key] += 1;
     }
     if (divisions.length === 0) continue;
+    if (throwerDivision !== undefined && throwerDivision !== null) {
+      const expected = accumulator.expectedFlows;
+      for (const receiver of ["open", "women"] as const) {
+        const share = divisions.filter((division) => division === receiver).length / divisions.length;
+        const key = throwerDivision === "open"
+          ? (receiver === "open" ? "openOpen" : "openWomen")
+          : (receiver === "open" ? "womenOpen" : "womenWomen");
+        expected[key] += share;
+      }
+    }
     for (const division of divisions) (division === "open" ? accumulator.open : accumulator.women).opportunities += 1;
     if (receiverDivision !== undefined && receiverDivision !== null) {
       (receiverDivision === "open" ? accumulator.open : accumulator.women).targets += 1;
@@ -420,15 +438,15 @@ function teamBreakdown(
     .map(([team, accumulator]) => {
       const open = rateFrom(accumulator.open);
       const women = rateFrom(accumulator.women);
-      const flows = accumulator.flows;
       return {
         team,
         open,
         women,
         ratio: ratio(women, open),
         expectedWomenShare: accumulator.expectedEvents > 0 ? accumulator.expectedWomen / accumulator.expectedEvents : null,
-        genderFlows: flows,
-        passes: flows.openOpen + flows.openWomen + flows.womenOpen + flows.womenWomen,
+        genderFlows: accumulator.flows,
+        expectedFlows: accumulator.expectedFlows,
+        passes: accumulator.flows.openOpen + accumulator.flows.openWomen + accumulator.flows.womenOpen + accumulator.flows.womenWomen,
       };
     })
     .sort((a, b) => a.team.localeCompare(b.team));
