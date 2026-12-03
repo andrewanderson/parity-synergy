@@ -252,6 +252,40 @@ function salaryPerPoint(career: CareerSalary | undefined): number {
   return career.total / career.points;
 }
 
+export type TargetingGrade = {
+  /** A+ within parity at or above 1.0; A within parity below it; otherwise by gap band, or n/a. */
+  letter: string;
+  direction: "parity" | "under" | "over";
+  /** |1.0 - ratio| when the grade comes from a real gap, else null. */
+  gap: number | null;
+};
+
+/**
+ * The season's letter grade from the unadjusted Women/Open ratio and its
+ * interval (spec 6.7, "Letter grade"). Parity inside the interval is the
+ * only grade that may claim chance is an explanation; every other grade
+ * measures the raw distance from 1.0.
+ */
+export function targetingGrade(
+  ratio: number | null,
+  interval: [number | null, number | null],
+): TargetingGrade {
+  if (ratio === null) return { letter: "n/a", direction: "parity", gap: null };
+  const [lo, hi] = interval;
+  if (lo !== null && hi !== null && lo <= 1.0 && hi >= 1.0) {
+    return { letter: ratio >= 1.0 ? "A+" : "A", direction: "parity", gap: null };
+  }
+  const gap = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000;
+  const letter =
+    gap <= 0.12 ? "B"
+    : gap <= 0.15 ? "C"
+    : gap <= 0.18 ? "C-"
+    : gap <= 0.22 ? "D"
+    : gap <= 0.25 ? "D-"
+    : "F";
+  return { letter, direction: ratio < 1.0 ? "under" : "over", gap };
+}
+
 function pseudonymMap(groups: Map<string, IdentityGroup>): Map<string, string> {
   const ordered = [...groups.values()].sort(
     (a, b) => a.firstGameId - b.firstGameId || a.canonicalKey.localeCompare(b.canonicalKey),
