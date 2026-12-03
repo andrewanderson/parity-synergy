@@ -237,7 +237,7 @@ describe("buildTargetingSeason", () => {
     db.close();
   });
 
-  it("counts each team's gender flows, passes, and a bootstrap interval", () => {
+  it("counts each team's gender flows and passes", () => {
     const db = buildFixtureStore([
       {
         league: 9,
@@ -307,24 +307,6 @@ describe("buildTargetingSeason", () => {
     expect(home!.passes).toBe(2);
     expect(away!.genderFlows).toEqual({ openOpen: 0, openWomen: 0, womenOpen: 1, womenWomen: 0 });
     expect(away!.passes).toBe(1);
-    const [lo, hi] = home!.ratioInterval;
-    expect(lo).not.toBeNull();
-    expect(hi).not.toBeNull();
-    expect(lo!).toBeLessThanOrEqual(hi!);
-    db.close();
-  });
-
-  it("gives the same intervals on repeated builds", () => {
-    const db = buildFixtureStore(RATE_GAMES);
-    for (const [name, division] of RATE_DIVISIONS) {
-      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
-    }
-    const identities = identityMap(RATE_DIVISIONS);
-    const facts = targetFacts(db, identities);
-    const first = buildTargetingSeason(db, 9, facts, identities);
-    const second = buildTargetingSeason(db, 9, facts, identities);
-    expect(second.unadjusted.ratioInterval).toEqual(first.unadjusted.ratioInterval);
-    expect(second.skillAdjusted.ratioInterval).toEqual(first.skillAdjusted.ratioInterval);
     db.close();
   });
 
@@ -491,54 +473,42 @@ describe("buildTargetingSeason", () => {
 });
 
 describe("targetingGrade", () => {
-  it("grades the nine real seasons as agreed", () => {
-    const cases: Array<[number, [number, number], string]> = [
-      [0.963, [0.89, 1.06], "A"],
-      [0.886, [0.83, 0.95], "B"],
-      [0.872, [0.81, 0.95], "C"],
-      [0.836, [0.8, 0.87], "C-"],
-      [0.808, [0.77, 0.85], "D"],
-      [0.797, [0.76, 0.84], "D"],
-      [0.781, [0.73, 0.83], "D"],
-      [0.807, [0.76, 0.86], "D"],
-      [0.763, [0.74, 0.79], "D-"],
+  it("grades the nine real seasons by their measured gaps", () => {
+    const cases: Array<[number, string]> = [
+      [0.963, "A+"],
+      [0.886, "B"],
+      [0.872, "B"],
+      [0.836, "C"],
+      [0.808, "C"],
+      [0.797, "D"],
+      [0.781, "D"],
+      [0.807, "C"],
+      [0.763, "D"],
     ];
-    for (const [ratio, interval, letter] of cases) {
-      expect(targetingGrade(ratio, interval).letter).toBe(letter);
+    for (const [ratio, letter] of cases) {
+      expect(targetingGrade(ratio).letter).toBe(letter);
     }
   });
 
-  it("caps parity grades at A regardless of direction, A+ only near-exact", () => {
-    expect(targetingGrade(1.02, [0.98, 1.06]).letter).toBe("A+");
-    expect(targetingGrade(0.98, [0.95, 1.03]).letter).toBe("A+");
-    expect(targetingGrade(1.001, [0.99, 1.02]).letter).toBe("A+");
-    expect(targetingGrade(1.04, [0.99, 1.08]).letter).toBe("A");
-    expect(targetingGrade(0.963, [0.89, 1.06]).letter).toBe("A");
-  });
-
-  it("declines to grade without an interval", () => {
-    expect(targetingGrade(1.0, [null, null]).letter).toBe("n/a");
-    expect(targetingGrade(0.98, [null, null]).letter).toBe("n/a");
-    expect(targetingGrade(0.98, [null, null]).direction).toBe("parity");
-  });
-
-  it("straddles every band boundary on the correct side", () => {
-    expect(targetingGrade(0.88, [0.86, 0.9]).letter).toBe("B");
-    expect(targetingGrade(0.87, [0.85, 0.89]).letter).toBe("C");
-    expect(targetingGrade(0.85, [0.83, 0.87]).letter).toBe("C");
-    expect(targetingGrade(0.84, [0.82, 0.86]).letter).toBe("C-");
-    expect(targetingGrade(0.82, [0.8, 0.84]).letter).toBe("C-");
-    expect(targetingGrade(0.81, [0.79, 0.83]).letter).toBe("D");
-    expect(targetingGrade(0.78, [0.76, 0.8]).letter).toBe("D");
-    expect(targetingGrade(0.77, [0.75, 0.79]).letter).toBe("D-");
-    expect(targetingGrade(0.75, [0.73, 0.77]).letter).toBe("D-");
-    expect(targetingGrade(0.74, [0.72, 0.76]).letter).toBe("F");
+  it("bands by gap, direction-blind", () => {
+    expect(targetingGrade(0.951).letter).toBe("A+");
+    expect(targetingGrade(1.05).letter).toBe("A+");
+    expect(targetingGrade(0.901).letter).toBe("A");
+    expect(targetingGrade(1.099).letter).toBe("A");
+    expect(targetingGrade(0.851).letter).toBe("B");
+    expect(targetingGrade(1.15).letter).toBe("B");
+    expect(targetingGrade(0.801).letter).toBe("C");
+    expect(targetingGrade(1.2).letter).toBe("C");
+    expect(targetingGrade(0.751).letter).toBe("D");
+    expect(targetingGrade(1.25).letter).toBe("D");
+    expect(targetingGrade(0.749).letter).toBe("F");
+    expect(targetingGrade(1.251).letter).toBe("F");
   });
 
   it("reports direction and gap, and n/a for a null ratio", () => {
-    expect(targetingGrade(0.807, [0.76, 0.86])).toEqual({ letter: "D", direction: "under", gap: 0.193 });
-    expect(targetingGrade(1.584, [1.3, 1.9]).direction).toBe("over");
-    expect(targetingGrade(1.584, [1.3, 1.9]).letter).toBe("F");
-    expect(targetingGrade(null, [null, null])).toEqual({ letter: "n/a", direction: "parity", gap: null });
+    expect(targetingGrade(0.807)).toEqual({ letter: "C", direction: "under", gap: 0.193 });
+    expect(targetingGrade(1.584).direction).toBe("over");
+    expect(targetingGrade(1.584).letter).toBe("F");
+    expect(targetingGrade(null)).toEqual({ letter: "n/a", direction: "parity", gap: null });
   });
 });

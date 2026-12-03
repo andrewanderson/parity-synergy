@@ -23,9 +23,6 @@ export type TargetingHeadline = {
   women: TargetRate;
   ratio: number | null;
   expectedWomenShare: number | null;
-  openInterval: [number | null, number | null];
-  womenInterval: [number | null, number | null];
-  ratioInterval: [number | null, number | null];
 };
 
 export type ThrowerTargetingRow = {
@@ -70,7 +67,6 @@ export type TargetingSeason = {
     genderFlows: { openOpen: number; openWomen: number; womenOpen: number; womenWomen: number };
     /** Recorded targets attributed to this team; the sum of genderFlows. */
     passes: number;
-    ratioInterval: [number | null, number | null];
   }>;
   throwers: ThrowerTargetingRow[];
   receivers: ReceiverTargetingRow[];
@@ -86,7 +82,6 @@ export const TARGETING_MIN_SAMPLE = 20;
 
 const SKILL_BAND_LABELS = ["0-20", "20-40", "40-60", "60-80", "80-100"] as const;
 type SkillBandIndex = 0 | 1 | 2 | 3 | 4;
-const BOOTSTRAP_REPLICATES = 1000;
 
 type RateAccumulator = { targets: number; opportunities: number };
 
@@ -132,26 +127,6 @@ function percentileRanks(values: Array<{ key: string; value: number }>): Map<str
 
 function bandIndex(percentile: number): SkillBandIndex {
   return Math.min(4, Math.floor(percentile / 20)) as SkillBandIndex;
-}
-
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let value = state;
-    value = Math.imul(value ^ (value >>> 15), value | 1);
-    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
-    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** The interval containing the middle 95% of a sorted bootstrap sample. */
-function interval(values: number[]): [number | null, number | null] {
-  if (values.length === 0) return [null, null];
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = (fraction: number): number =>
-    sorted[Math.min(sorted.length - 1, Math.floor(fraction * sorted.length))]!;
-  return [at(0.025), at(0.975)];
 }
 
 /**
@@ -257,7 +232,7 @@ function salaryPerPoint(career: CareerSalary | undefined): number {
 }
 
 export type TargetingGrade = {
-  /** A+ within parity at or above 1.0; A within parity below it; otherwise by gap band, or n/a. */
+  /** A+ within 5 percent of parity, then A, B, C, D by gap band, or n/a. */
   letter: string;
   direction: "parity" | "under" | "over";
   /** |1.0 - ratio| when the grade comes from a real gap, else null. */
@@ -265,31 +240,19 @@ export type TargetingGrade = {
 };
 
 /**
- * The season's letter grade from the unadjusted Women/Open ratio and its
- * interval (spec 6.7, "Letter grade"). Parity inside the interval is the
- * only grade that may claim chance is an explanation; every other grade
- * measures the raw distance from 1.0.
+ * The season's or team's letter grade from the unadjusted Women/Open ratio
+ * alone (spec 6.7, "Letter grade"). The report records the season as played:
+ * the measured gap decides the letter, direction-blind.
  */
-export function targetingGrade(
-  ratio: number | null,
-  interval: [number | null, number | null],
-): TargetingGrade {
-  const [lo, hi] = interval;
-  if (ratio === null || lo === null || hi === null) {
-    return { letter: "n/a", direction: "parity", gap: null };
-  }
-  if (lo <= 1.0 && hi >= 1.0) {
-    // Parity is the ideal in both directions (spec 6.7): A+ only near-exact.
-    const nearParity = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000 <= 0.02;
-    return { letter: nearParity ? "A+" : "A", direction: "parity", gap: null };
-  }
+export function targetingGrade(ratio: number | null): TargetingGrade {
+  if (ratio === null) return { letter: "n/a", direction: "parity", gap: null };
   const gap = Math.round(Math.abs(1.0 - ratio) * 1000) / 1000;
   const letter =
-    gap <= 0.12 ? "B"
-    : gap <= 0.15 ? "C"
-    : gap <= 0.18 ? "C-"
-    : gap <= 0.22 ? "D"
-    : gap <= 0.25 ? "D-"
+    gap <= 0.05 ? "A+"
+    : gap <= 0.1 ? "A"
+    : gap <= 0.15 ? "B"
+    : gap <= 0.2 ? "C"
+    : gap <= 0.25 ? "D"
     : "F";
   return { letter, direction: ratio < 1.0 ? "under" : "over", gap };
 }
@@ -305,12 +268,12 @@ function pseudonymMap(groups: Map<string, IdentityGroup>): Map<string, string> {
   return labels;
 }
 
-/** The unadjusted headline over a set of events, without bootstrap intervals. */
+/** The unadjusted headline over a set of events. */
 function headlineForEvents(
   events: TargetingFacts["events"],
   facts: Map<number, PlayerIdentityFacts>,
 ): {
-  headline: Omit<TargetingHeadline, "openInterval" | "womenInterval" | "ratioInterval">;
+  headline: TargetingHeadline;
 } {
   const open = emptyRate();
   const women = emptyRate();
@@ -452,7 +415,6 @@ function teamBreakdown(
     accumulator.expectedWomen += divisions.filter((division) => division === "women").length / divisions.length;
     accumulator.expectedEvents += 1;
   }
-  const intervals = teamBootstrapIntervals(events, teams, facts, leagueId);
   return [...byTeam.entries()]
     .map(([team, accumulator]) => {
       const open = rateFrom(accumulator.open);
@@ -466,84 +428,9 @@ function teamBreakdown(
         expectedWomenShare: accumulator.expectedEvents > 0 ? accumulator.expectedWomen / accumulator.expectedEvents : null,
         genderFlows: flows,
         passes: flows.openOpen + flows.openWomen + flows.womenOpen + flows.womenWomen,
-        ratioInterval: intervals.get(team) ?? [null, null],
       };
     })
     .sort((a, b) => a.team.localeCompare(b.team));
-}
-
-/**
- * Per-team ratio intervals from the same game-level resampling the season
- * headline uses: same seed, same replicate count.
- */
-function teamBootstrapIntervals(
-  events: TargetingFacts["events"],
-  teams: Map<number, { offense: string | null; defense: string | null }>,
-  facts: Map<number, PlayerIdentityFacts>,
-  leagueId: number,
-): Map<string, [number | null, number | null]> {
-  const perGame = new Map<number, Map<string, { open: RateAccumulator; women: RateAccumulator }>>();
-  for (const event of events) {
-    const pointTeam = teams.get(event.pointId);
-    const team = event.line === "offense" ? pointTeam?.offense : pointTeam?.defense;
-    if (team === undefined || team === null) continue;
-    let game = perGame.get(event.gameId);
-    if (game === undefined) {
-      game = new Map();
-      perGame.set(event.gameId, game);
-    }
-    let accumulator = game.get(team);
-    if (accumulator === undefined) {
-      accumulator = { open: emptyRate(), women: emptyRate() };
-      game.set(team, accumulator);
-    }
-    const divisions = event.eligibleIds
-      .map((playerId) => facts.get(playerId)?.division)
-      .filter((division): division is PlayerDivision => division !== undefined && division !== null);
-    if (divisions.length === 0) continue;
-    for (const division of divisions) (division === "open" ? accumulator.open : accumulator.women).opportunities += 1;
-    const receiverDivision = facts.get(event.receiverId)?.division;
-    if (receiverDivision !== undefined && receiverDivision !== null) {
-      (receiverDivision === "open" ? accumulator.open : accumulator.women).targets += 1;
-    }
-  }
-  const gameIds = [...perGame.keys()];
-  if (gameIds.length === 0) return new Map();
-  const random = mulberry32(leagueId);
-  const samples = new Map<string, number[]>();
-  for (let replicate = 0; replicate < BOOTSTRAP_REPLICATES; replicate += 1) {
-    const sampled = new Map<string, { open: RateAccumulator; women: RateAccumulator }>();
-    for (let index = 0; index < gameIds.length; index += 1) {
-      const game = perGame.get(gameIds[Math.floor(random() * gameIds.length)]!)!;
-      for (const [team, accumulator] of game) {
-        let merged = sampled.get(team);
-        if (merged === undefined) {
-          merged = { open: emptyRate(), women: emptyRate() };
-          sampled.set(team, merged);
-        }
-        merged.open.targets += accumulator.open.targets;
-        merged.open.opportunities += accumulator.open.opportunities;
-        merged.women.targets += accumulator.women.targets;
-        merged.women.opportunities += accumulator.women.opportunities;
-      }
-    }
-    for (const [team, accumulator] of sampled) {
-      const value = ratio(rateFrom(accumulator.women), rateFrom(accumulator.open));
-      if (value === null || !Number.isFinite(value)) continue;
-      let list = samples.get(team);
-      if (list === undefined) {
-        list = [];
-        samples.set(team, list);
-      }
-      list.push(value);
-    }
-  }
-  const intervals = new Map<string, [number | null, number | null]>();
-  for (const [team, list] of samples) {
-    if (list.length === 0) continue;
-    intervals.set(team, interval(list));
-  }
-  return intervals;
 }
 
 function playerRows(
@@ -684,137 +571,6 @@ function weightedSkillRatio(bands: BandAccumulator): number | null {
   return weight > 0 ? weighted / weight : null;
 }
 
-type GameContribution = {
-  open: RateAccumulator;
-  women: RateAccumulator;
-  expectedWomen: number;
-  expectedEvents: number;
-  bands: BandAccumulator;
-};
-
-function contributionsByGame(
-  events: TargetingFacts["events"],
-  facts: Map<number, PlayerIdentityFacts>,
-  percentiles: Map<string, number>,
-): Map<number, GameContribution> {
-  const games = new Map<number, GameContribution>();
-  const contributionFor = (gameId: number): GameContribution => {
-    let contribution = games.get(gameId);
-    if (contribution === undefined) {
-      contribution = {
-        open: emptyRate(),
-        women: emptyRate(),
-        expectedWomen: 0,
-        expectedEvents: 0,
-        bands: bandAccumulator(),
-      };
-      games.set(gameId, contribution);
-    }
-    return contribution;
-  };
-  for (const event of events) {
-    const contribution = contributionFor(event.gameId);
-    const divisions = event.eligibleIds
-      .map((playerId) => facts.get(playerId)?.division)
-      .filter((division): division is PlayerDivision => division !== undefined && division !== null);
-    if (divisions.length === 0) continue;
-    for (const division of divisions) (division === "open" ? contribution.open : contribution.women).opportunities += 1;
-    const receiver = facts.get(event.receiverId);
-    if (receiver !== undefined && receiver.division !== null) {
-      (receiver.division === "open" ? contribution.open : contribution.women).targets += 1;
-      const band = bandIndex(percentiles.get(receiver.canonicalKey) ?? 50);
-      contribution.bands.get(receiver.division)!.get(band)!.targets += 1;
-    }
-    for (const playerId of event.eligibleIds) {
-      const identity = facts.get(playerId);
-      if (identity === undefined || identity.division === null) continue;
-      const band = bandIndex(percentiles.get(identity.canonicalKey) ?? 50);
-      contribution.bands.get(identity.division)!.get(band)!.opportunities += 1;
-    }
-    contribution.expectedWomen += divisions.filter((division) => division === "women").length / divisions.length;
-    contribution.expectedEvents += 1;
-  }
-  return games;
-}
-
-function headlineFromContribution(contribution: GameContribution): {
-  open: TargetRate;
-  women: TargetRate;
-  ratio: number | null;
-  expectedWomenShare: number | null;
-} {
-  const open = rateFrom(contribution.open);
-  const women = rateFrom(contribution.women);
-  return {
-    open,
-    women,
-    ratio: ratio(women, open),
-    expectedWomenShare: contribution.expectedEvents > 0 ? contribution.expectedWomen / contribution.expectedEvents : null,
-  };
-}
-
-function bootstrapIntervals(
-  contributions: Map<number, GameContribution>,
-  leagueId: number,
-): {
-  openInterval: TargetingHeadline["openInterval"];
-  womenInterval: TargetingHeadline["womenInterval"];
-  ratioInterval: TargetingHeadline["ratioInterval"];
-  skillRatioInterval: TargetingHeadline["ratioInterval"];
-} {
-  const gameIds = [...contributions.keys()];
-  if (gameIds.length === 0) {
-    return {
-      openInterval: [null, null],
-      womenInterval: [null, null],
-      ratioInterval: [null, null],
-      skillRatioInterval: [null, null],
-    };
-  }
-  const random = mulberry32(leagueId);
-  const openRates: number[] = [];
-  const womenRates: number[] = [];
-  const ratios: number[] = [];
-  const skillRatios: number[] = [];
-  for (let replicate = 0; replicate < BOOTSTRAP_REPLICATES; replicate += 1) {
-    const sampled: GameContribution = {
-      open: emptyRate(),
-      women: emptyRate(),
-      expectedWomen: 0,
-      expectedEvents: 0,
-      bands: bandAccumulator(),
-    };
-    for (let index = 0; index < gameIds.length; index += 1) {
-      const contribution = contributions.get(gameIds[Math.floor(random() * gameIds.length)]!)!;
-      sampled.open.targets += contribution.open.targets;
-      sampled.open.opportunities += contribution.open.opportunities;
-      sampled.women.targets += contribution.women.targets;
-      sampled.women.opportunities += contribution.women.opportunities;
-      sampled.expectedWomen += contribution.expectedWomen;
-      sampled.expectedEvents += contribution.expectedEvents;
-      for (const [division, bands] of contribution.bands) {
-        for (const [band, rate] of bands) {
-          const target = sampled.bands.get(division)!.get(band)!;
-          target.targets += rate.targets;
-          target.opportunities += rate.opportunities;
-        }
-      }
-    }
-    const headline = headlineFromContribution(sampled);
-    if (headline.open.per100 !== null) openRates.push(headline.open.per100);
-    if (headline.women.per100 !== null) womenRates.push(headline.women.per100);
-    if (headline.ratio !== null && Number.isFinite(headline.ratio)) ratios.push(headline.ratio);
-    const skillRatio = weightedSkillRatio(sampled.bands);
-    if (skillRatio !== null && Number.isFinite(skillRatio)) skillRatios.push(skillRatio);
-  }
-  return {
-    openInterval: interval(openRates),
-    womenInterval: interval(womenRates),
-    ratioInterval: interval(ratios),
-    skillRatioInterval: interval(skillRatios),
-  };
-}
-
 /**
  * Build one league's targeting metrics. `facts` may cover every league;
  * only this league's events are used.
@@ -845,24 +601,14 @@ export function buildTargetingSeason(
   const unadjustedCore = headlineForEvents(events, identityByPlayer).headline;
   const genderFlows = genderFlowsForEvents(events, identityByPlayer);
   const bands = skillBandsForEvents(events, identityByPlayer, percentiles);
-  const contributions = contributionsByGame(events, identityByPlayer, percentiles);
-  const intervals = bootstrapIntervals(contributions, leagueId);
   const skillAdjusted: TargetingHeadline = {
     ...unadjustedCore,
     ratio: weightedSkillRatio(bands.accumulator),
-    openInterval: intervals.openInterval,
-    womenInterval: intervals.womenInterval,
-    ratioInterval: intervals.skillRatioInterval,
   };
 
   const rows = playerRows(events, active, identityByPlayer, labels, percentiles);  return {
     leagueId,
-    unadjusted: {
-      ...unadjustedCore,
-      openInterval: intervals.openInterval,
-      womenInterval: intervals.womenInterval,
-      ratioInterval: intervals.ratioInterval,
-    },
+    unadjusted: unadjustedCore,
     genderFlows,
     skillAdjusted,
     skillBands: bands.bands,
