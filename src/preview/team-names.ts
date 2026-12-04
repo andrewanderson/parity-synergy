@@ -29,6 +29,63 @@ export type TeamNames = {
   mergedVariants: Map<number, number>;
 };
 
+/**
+ * The word lists behind the fake team names. Fixed on purpose: a name is a
+ * hash-seeded pick from these, so the same team always gets the same name,
+ * no build can drift, and no fake name can echo the real team or its
+ * captain. Nothing here resembles the league's own naming vocabulary.
+ */
+const ADJECTIVES = [
+  "Amber", "Ancient", "Bewildered", "Bubbly", "Cheerful", "Cinnamon", "Clockwork",
+  "Cobalt", "Curious", "Dizzy", "Elegant", "Fearless", "Ferocious", "Fuzzy",
+  "Gentle", "Glorious", "Grumpy", "Hasty", "Jolly", "Luminous", "Majestic",
+  "Marbled", "Mysterious", "Nimble", "Nostalgic", "Opulent", "Pampered",
+  "Peculiar", "Polite", "Quirky", "Radiant", "Ridiculous", "Rowdy", "Serene",
+  "Sleepy", "Sneaky", "Stellar", "Tremendous", "Velvet", "Vibrant", "Whimsical",
+  "Wobbly", "Wandering", "Zealous",
+];
+
+const ANIMALS = [
+  "Armadillo", "Axolotl", "Badger", "Beaver", "Capybara", "Chinchilla", "Ferret",
+  "Gecko", "Gopher", "Hedgehog", "Heron", "Iguana", "Jellyfish", "Kiwi", "Lemur",
+  "Loon", "Llama", "Marmot", "Meerkat", "Mongoose", "Narwhal", "Newt", "Ocelot",
+  "Otter", "Pangolin", "Platypus", "Porcupine", "Puffin", "Quokka", "Salamander",
+  "Tapir", "Toucan", "Urchin", "Vole", "Wallaby", "Walrus", "Wombat", "Yak",
+  "Zebra",
+];
+
+/** FNV-1a over a string, as the seed for a team's nonsense name. */
+function seedFrom(text: string): number {
+  let hash = 0x811c9dc5;
+  for (const character of text) {
+    hash ^= character.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/** mulberry32: a small deterministic stream from the seed. */
+function numberStream(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function fakeName(canonical: string, used: Set<string>): string {
+  const random = numberStream(seedFrom(canonical));
+  let candidate = "";
+  do {
+    const adjective = ADJECTIVES[Math.floor(random() * ADJECTIVES.length)]!;
+    const animal = ANIMALS[Math.floor(random() * ANIMALS.length)]!;
+    candidate = `${adjective} ${animal}`;
+  } while (used.has(candidate));
+  return candidate;
+}
+
 type NameRow = { league: number; name: string | null; first: number };
 
 /**
@@ -92,8 +149,10 @@ export function buildTeamNames(db: Db): TeamNames {
     (a, b) => firstByCanonical.get(a)! - firstByCanonical.get(b)! || a.localeCompare(b),
   );
   const label = new Map<string, string>();
+  const usedNames = new Set<string>();
   ordered.forEach((canonicalName, index) => {
-    label.set(canonicalName, `T${String(index + 1).padStart(3, "0")}`);
+    const code = `T${String(index + 1).padStart(3, "0")}`;
+    label.set(canonicalName, `${code} · ${fakeName(canonicalName, usedNames)}`);
   });
 
   return { canonical, label, mergedVariants };

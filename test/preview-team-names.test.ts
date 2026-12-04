@@ -69,8 +69,25 @@ describe("buildTeamNames", () => {
     const names = buildTeamNames(db);
     // "bop it! (Ben)" first appears in game 1 (through the bare variant),
     // "Only Team" in game 3.
-    expect(names.label.get("bop it! (Ben)")).toBe("T001");
-    expect(names.label.get("Only Team")).toBe("T002");
+    expect(names.label.get("bop it! (Ben)")).toMatch(/^T001 · /);
+    expect(names.label.get("Only Team")).toMatch(/^T002 · /);
+    db.close();
+  });
+
+  it("pairs each T-code with a stable, unique nonsense name", () => {
+    const db = buildFixtureStore(NAMES_GAMES);
+    nameGames(db);
+    const first = buildTeamNames(db);
+    const second = buildTeamNames(db);
+    // Deterministic: two builds agree completely.
+    expect([...first.label.entries()]).toEqual([...second.label.entries()]);
+    const labels = [...first.label.values()];
+    expect(labels).toHaveLength(new Set(labels).size);
+    for (const label of labels) {
+      expect(label).toMatch(/^T\d{3} · [A-Z][a-z]+ [A-Za-z]+$/);
+      // The nonsense name must not echo the real identity it replaces.
+      expect(label).not.toMatch(/Ben|bop/i);
+    }
     db.close();
   });
 
@@ -85,7 +102,7 @@ describe("buildTeamNames", () => {
     db.prepare("UPDATE points SET offense_team = 'Quiet Skor (Just For Us) (Al)', defense_team = 'Quiet Skor (Just For Us) (Al)' WHERE point_id = 1").run();
     const names = buildTeamNames(db);
     expect(names.canonical.get(9)!.get("Quiet Skor (Just For Us) (Al)")).toBe("Quiet Skor (Just For Us) (Al)");
-    expect(names.label.get("Quiet Skor (Just For Us) (Al)")).toBe("T001");
+    expect(names.label.get("Quiet Skor (Just For Us) (Al)")).toMatch(/^T001 · /);
     db.close();
   });
 });

@@ -370,7 +370,7 @@ describe("buildTargetingSeason", () => {
     const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
     expect(season.teams).toHaveLength(1);
     const team = season.teams[0]!;
-    expect(team.team).toBe("T001");
+    expect(team.team).toMatch(/^T001 · /);
     expect(team.genderFlows).toEqual({ openOpen: 0, openWomen: 2, womenOpen: 0, womenWomen: 0 });
     expect(team.passes).toBe(2);
     expect(team.open).toEqual({ targets: 0, opportunities: 2, per100: 0 });
