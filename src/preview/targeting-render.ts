@@ -3,6 +3,7 @@ import { BASE_STYLE } from "./style.js";
 import type { TargetRate, TargetingData, TargetingSeason } from "./targeting-metrics.js";
 import { targetingGrade, type TargetingGrade } from "./targeting-metrics.js";
 import type { ReceiverTargetingRow, ThrowerTargetingRow } from "./targeting-metrics.js";
+import { renderReputationScatter } from "./targeting-scatter.js";
 
 /**
  * The targeting page's own additions: dense tables, filters, and the
@@ -96,6 +97,13 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .mf { display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
 .tf-line { color: var(--muted); margin: 0; }
 .team-nobar { flex: 1; color: var(--muted); font-size: 12px; }
+.pill { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 16px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.pill-active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.scatter-toggle { margin-bottom: 6px; }
+.scatter-wrap svg { background: #ffffff; border: 1px solid var(--line); border-radius: 8px; }
+.dot-open { fill: #1b1b1a; }
+.dot-women { fill: #1b1b1a; }
+.dot-unknown { fill: #8c959f; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
@@ -125,9 +133,11 @@ function ordinal(percentile: number): string {
   return `${whole}${suffix}`;
 }
 
-function playerLabel(row: { pseudonym: string; division: "open" | "women"; percentile: number }): string {
+function playerLabel(row: { pseudonym: string; division: "open" | "women"; percentile: number | null }): string {
   const division = row.division === "open" ? "Open player" : "Woman player";
-  return `${row.pseudonym} · ${division} · ${ordinal(row.percentile)} percentile`;
+  return row.percentile === null
+    ? `${row.pseudonym} · ${division}`
+    : `${row.pseudonym} · ${division} · ${ordinal(row.percentile)} percentile`;
 }
 
 /** One numeric cell that carries its own sort value, including unavailable. */
@@ -321,7 +331,6 @@ function seasonSection(season: TargetingSeason): string {
     headlineCard("Equal targeting", season.unadjusted, "open"),
     headlineCard("Equal targeting", season.unadjusted, "women"),
     headlineCard("Equal targeting ratio", season.unadjusted, "ratio"),
-    headlineCard("Similar-skill ratio", season.skillAdjusted, "ratio"),
   ].join("");
 
   const flowLabel = (flow: TargetingSeason["genderFlows"][number]): string =>
@@ -333,33 +342,25 @@ function seasonSection(season: TargetingSeason): string {
        ${percentCell(flowPercent(flow.targets, flow.expected))}</tr>`,
   );
 
-  const bands = season.skillBands.map(
-    (band) =>
-      `<tr><td>${escapeXml(band.band)}</td>
-       ${numCell(rate(band.open), band.open.per100)}${numCell(rateSample(band.open), band.open.opportunities)}
-       ${numCell(rate(band.women), band.women.per100)}${numCell(rateSample(band.women), band.women.opportunities)}
-       ${numCell(band.ratio === null ? "unavailable" : decimal(band.ratio, 3), band.ratio)}</tr>`,
-  );
-
   const throwerRows = season.throwers.map(
-    (row) => `<tr data-division="${row.division}" data-percentile="${row.percentile}">
+    (row) => `<tr data-division="${row.division}" data-percentile="${row.percentile ?? ""}">
       <td>${escapeXml(playerLabel(row))}</td>
       ${numCell(count(row.throws), row.throws)}
       ${numCell(count(row.womenTargets), row.womenTargets)}
       ${numCell(count(row.openTargets), row.openTargets)}
       ${numCell(row.expectedWomenShare === null ? "unavailable" : decimal(row.expectedWomenShare, 3), row.expectedWomenShare)}
-      ${numCell(ordinal(row.percentile), row.percentile)}
+      ${numCell(row.percentile === null ? "none" : ordinal(row.percentile), row.percentile)}
       <td>${row.throws < 20 ? '<span class="thin">small sample</span>' : ""}</td>
     </tr>`,
   );
 
   const receiverRows = season.receivers.map(
-    (row) => `<tr data-division="${row.division}" data-percentile="${row.percentile}">
+    (row) => `<tr data-division="${row.division}" data-percentile="${row.percentile ?? ""}">
       <td>${escapeXml(playerLabel(row))}</td>
       ${numCell(count(row.asReceiver.targets), row.asReceiver.targets)}
       ${numCell(count(row.asReceiver.opportunities), row.asReceiver.opportunities)}
       ${numCell(rate(row.asReceiver), row.asReceiver.per100)}
-      ${numCell(ordinal(row.percentile), row.percentile)}
+      ${numCell(row.percentile === null ? "none" : ordinal(row.percentile), row.percentile)}
       <td>${row.asReceiver.opportunities < 20 ? '<span class="thin">small sample</span>' : ""}</td>
     </tr>`,
   );
@@ -377,6 +378,7 @@ function seasonSection(season: TargetingSeason): string {
     ["Unknown receivers excluded", count(quality.unresolvedReceivers)],
     ["Tentative overlay identities in this season", count(quality.tentativeIdentities)],
     ["Team name variants merged", count(season.mergedTeamVariants)],
+    ["Dots on the no-reputation strip", count(season.stripPlayers)],
   ].map(([label, value]) => `<tr><td>${escapeXml(label)}</td>${numCell(value, null)}</tr>`);
 
   return `<section class="panel" id="panel-league-${season.leagueId}" hidden>
@@ -403,13 +405,15 @@ function seasonSection(season: TargetingSeason): string {
     ${table(["Player", "Targets", "Opportunities", "Rate", "Percentile", "Sample"], receiverRows, `data-table-id="receivers-${season.leagueId}"`)}
     <h3>Data quality</h3>
     ${table(["Check", "Count"], qualityRows)}
-    <h3>Level 2: does similar skill close the gap?</h3>
-    <p class="muted">The same Woman/Open ratio computed within five relative-skill bands
-    (career salary per point, ranked within each division). The skill-adjusted ratio is
-    ${season.skillAdjusted.ratio === null ? "unavailable" : decimal(season.skillAdjusted.ratio, 3)}
-    against the unadjusted
-    ${season.unadjusted.ratio === null ? "unavailable" : decimal(season.unadjusted.ratio, 3)}.</p>
-    ${table(["Band", "Open rate", "Open sample", "Woman rate", "Woman sample", "Ratio"], bands)}
+    <h3>Does reputation predict targeting?</h3>
+    <p class="muted">Each dot is one player this season. The x position is their reputation: the
+    recency-weighted percentile of salary per point over the three seasons before this one (nothing
+    from this season). Players with no rankable history, or under 20 points on the field, sit on the
+    strip at the right instead of a fake middle. The green step is the quintile band rate: each
+    band's combined targets per 100 combined opportunities (or, under the other toggle, per 100
+    points on field). Triangles are Open players, circles
+    are Women, grey circles have an unknown division. Hover any dot for both rates and samples.</p>
+    ${renderReputationScatter(season.reputationScatter, season.leagueId)}
   </section>`;
 }
 
@@ -441,11 +445,13 @@ export function renderTargetingPage(data: TargetingData & { generatedAt: string 
 <div class="wrap">
 <header>
   <h1>Parity targeting fairness</h1>
-  <p class="lede muted">Are Women targeted as often as Open players, overall and at similar relative skill?</p>
+  <p class="lede muted">Are Women targeted as often as Open players, and does reputation explain
+  who gets targeted?</p>
   <p class="lede muted">This report measures recorded targets, not every intended throw. Throwaways have no
   recorded receiver, so they are excluded. Rates are targets per 100 opportunities, where every other
-  eligible player on the thrower's line gets one opportunity. Skill uses career salary per point,
-  percentile-ranked separately within Open and Women among players active in that season.</p>
+  eligible player on the thrower's line gets one opportunity. Reputation is the recency-weighted
+  percentile of salary per point over the three seasons before the one shown, ranked within each
+  division among players active in that season; it never uses the season being shown.</p>
   <p class="small muted">Generated ${escapeXml(data.generatedAt)}. These are the recorded facts of
   each season as played; sample sizes are printed beside every rate.
   Rows marked small sample have fewer than 20 throws or opportunities.</p>
@@ -483,6 +489,36 @@ ${sections}
       if (table === null) return;
       Array.prototype.slice.call(table.querySelectorAll("tbody tr")).forEach(function (row) {
         row.hidden = select.value !== "" && row.dataset.division !== select.value;
+      });
+    });
+  });
+
+  // The scatter's toggle flips both dot layers and both band-step layers,
+  // the y-axis labels, and the y tick labels; the pills stay per-scatter.
+  Array.prototype.slice.call(document.querySelectorAll(".scatter-toggle")).forEach(function (bar) {
+    var wrap = bar.closest(".scatter-wrap");
+    if (wrap === null) return;
+    var pills = Array.prototype.slice.call(bar.querySelectorAll("[data-rate-mode]"));
+    pills.forEach(function (pill) {
+      pill.addEventListener("click", function () {
+        var mode = this.dataset.rateMode;
+        pills.forEach(function (other) {
+          var active = other === this;
+          other.classList.toggle("pill-active", active);
+          other.setAttribute("aria-pressed", String(active));
+        }, this);
+        Array.prototype.slice.call(wrap.querySelectorAll("[data-dot-layer]")).forEach(function (layer) {
+          layer.style.display = layer.dataset.dotLayer === mode ? "" : "none";
+        });
+        Array.prototype.slice.call(wrap.querySelectorAll("[data-step-layer]")).forEach(function (layer) {
+          layer.style.display = layer.dataset.stepLayer === mode ? "" : "none";
+        });
+        Array.prototype.slice.call(wrap.querySelectorAll("[data-y-label]")).forEach(function (label) {
+          label.style.display = label.dataset.yLabel === mode ? "" : "none";
+        });
+        Array.prototype.slice.call(wrap.querySelectorAll("[data-y-tick]")).forEach(function (tick) {
+          tick.style.display = tick.dataset.yTick === mode ? "" : "none";
+        });
       });
     });
   });

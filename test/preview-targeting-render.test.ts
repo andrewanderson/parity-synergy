@@ -16,19 +16,49 @@ const season: TargetingSeason = {
     { thrower: "women", receiver: "open", targets: 19, expected: 20 },
     { thrower: "women", receiver: "women", targets: 61, expected: 50 },
   ],
-  skillAdjusted: {
-    open: { targets: 101, opportunities: 500, per100: 20.2 },
-    women: { targets: 80, opportunities: 250, per100: 32 },
-    ratio: 1.31,
-    expectedWomenShare: 0.4,
+  reputationScatter: {
+    dots: [
+      {
+        canonicalKey: "k-open",
+        pseudonym: "P010",
+        division: "open",
+        reputation: 12.5,
+        perOpp: { targets: 30, opportunities: 200, per100: 15 },
+        perPointPer100: 45,
+        pointsOnField: 67,
+      },
+      {
+        canonicalKey: "k-women",
+        pseudonym: "P011",
+        division: "women",
+        reputation: 87.5,
+        perOpp: { targets: 25, opportunities: 150, per100: 16.7 },
+        perPointPer100: 50.5,
+        pointsOnField: 99,
+      },
+      {
+        canonicalKey: "k-nodiv",
+        pseudonym: "U001",
+        division: null,
+        reputation: 50,
+        perOpp: { targets: 5, opportunities: 100, per100: 5 },
+        perPointPer100: 7.5,
+        pointsOnField: 67,
+      },
+    ],
+    strip: [
+      {
+        canonicalKey: "k-new",
+        pseudonym: "U002",
+        division: "women",
+        reputation: null,
+        perOpp: { targets: 2, opportunities: 40, per100: 5 },
+        perPointPer100: 4,
+        pointsOnField: 50,
+      },
+    ],
   },
-  skillBands: [
-    { band: "0-20", open: { targets: 10, opportunities: 100, per100: 10 }, women: { targets: 20, opportunities: 50, per100: 40 }, ratio: 4 },
-    { band: "20-40", open: { targets: 20, opportunities: 100, per100: 20 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.5 },
-    { band: "40-60", open: { targets: 25, opportunities: 100, per100: 25 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.2 },
-    { band: "60-80", open: { targets: 22, opportunities: 100, per100: 22 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.36 },
-    { band: "80-100", open: { targets: 24, opportunities: 100, per100: 24 }, women: { targets: 15, opportunities: 50, per100: 30 }, ratio: 1.25 },
-  ],
+  stripPlayers: 1,
   teams: [
     {
       team: "T001",
@@ -62,7 +92,7 @@ const season: TargetingSeason = {
     {
       pseudonym: "P118",
       division: "women",
-      percentile: 21,
+      percentile: null,
       asReceiver: { targets: 1, opportunities: 5, per100: 20 },
     },
   ],
@@ -95,11 +125,12 @@ describe("renderTargetingPage", () => {
     expect(html).toContain("Open targets per 100 opportunities");
     expect(html).toContain("Woman targets per 100 opportunities");
     expect(html).toContain("1.584");
-    expect(html).toContain("1.31");
     expect(html).toContain("101 targets");
     expect(html).toContain("500 opportunities");
     expect(html).toContain("Expected woman share");
     expect(html).toContain("0.4");
+    expect(html).not.toContain("Similar-skill ratio");
+    expect(html).not.toContain("skill-adjusted");
   });
 
   it("keeps seasons separate and teams labelled", () => {
@@ -122,13 +153,19 @@ describe("renderTargetingPage", () => {
     expect(panel17).toBeGreaterThan(panel21);
   });
 
-  it("labels anonymized players by division and relative-skill percentile", () => {
+  it("labels anonymized players by division and reputation percentile", () => {
     expect(html).toContain("P042 · Open player · 56th percentile");
     expect(html).toContain("P117 · Woman player · 83rd percentile");
     expect(html).not.toContain("83th percentile");
-    expect(html).not.toContain("21th percentile");
+    expect(html).toContain("P118 · Woman player");
+    expect(html).not.toContain("P118 · Woman player ·");
     expect(html).not.toContain("Real Person");
     expect(html).not.toContain("real-name-key");
+  });
+
+  it("shows none in the percentile column for a player without one", () => {
+    const receiverSection = html.slice(html.indexOf("<h3>Receivers</h3>"));
+    expect(receiverSection).toContain(">none</td>");
   });
 
   it("pairs each gender flow in one column", () => {
@@ -203,11 +240,64 @@ describe("renderTargetingPage", () => {
     }
   });
 
-  it("presents the skill bands as level 2, last", () => {
-    const bands = html.indexOf("Level 2");
+  it("renders the reputation scatter as the last section", () => {
+    const scatter = html.indexOf("Does reputation predict targeting?");
     const quality = html.indexOf("Data quality");
-    expect(bands).toBeGreaterThan(quality);
-    expect(html.slice(bands)).toContain("Woman/Open ratio");
+    expect(scatter).toBeGreaterThan(quality);
+    expect(html).not.toContain("Level 2");
+  });
+
+  it("draws one scatter with band edges, a step line, and shared tick labels", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section.match(/<svg/g)).toHaveLength(1);
+    // Ticks under the quintile edges, exactly 0..100 by 20.
+    const ticks = [...section.matchAll(/data-x-tick="([\d.]+)"/g)].map((match) => Number(match[1]));
+    expect(ticks).toEqual([0, 20, 40, 60, 80, 100]);
+    expect(section).toContain('class="band-step"');
+    // Dashed verticals at the four interior band edges.
+    expect(section.match(/data-band-edge/g)).toHaveLength(4);
+  });
+
+  it("carries both rate modes with a toggle and swaps the y axis with the dots", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section).toContain('data-rate-mode="opportunities"');
+    expect(section).toContain('data-rate-mode="points"');
+    expect(section).toContain('data-dot-layer="opportunities"');
+    expect(section).toContain('data-dot-layer="points"');
+    expect(section).toContain("targets per 100 opportunities");
+    expect(section).toContain("targets per 100 points");
+    // The script wires the pills to both layers and both axis labels.
+    const script = html.slice(html.indexOf("<script>"));
+    expect(script).toContain("rate-mode");
+    expect(script).toContain("dot-layer");
+  });
+
+  it("marks divisions by shape and keeps the unknown division neutral", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section).toContain('class="dot-open"');
+    expect(section).toContain('class="dot-women"');
+    expect(section).toContain('class="dot-unknown"');
+  });
+
+  it("puts sample counts and both rates in every dot's hover title", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section).toContain("P010 · Open");
+    expect(section).toContain("30 targets / 200 opportunities");
+    expect(section).toContain("67 points");
+    expect(section).toContain("12.5th percentile");
+    // A strip dot says so instead of a percentile.
+    expect(section).toContain("no reputation yet");
+  });
+
+  it("reserves a labelled strip column for unranked players", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section).toContain("No reputation yet");
+  });
+
+  it("discloses the strip count in the data-quality table", () => {
+    const quality = html.slice(html.indexOf("<h3>Data quality</h3>"), html.indexOf("Does reputation predict targeting?"));
+    expect(quality).toContain("Dots on the no-reputation strip");
+    expect(quality).toContain(">1</td>");
   });
 
   it("renders the unavailable card without a bar when the ratio is missing", () => {
@@ -270,7 +360,7 @@ describe("renderTargetingPage", () => {
   });
 
   it("discloses merged team-name variants in the quality table", () => {
-    const quality = html.slice(html.indexOf("<h3>Data quality</h3>"), html.indexOf("<h3>Level 2"));
+    const quality = html.slice(html.indexOf("<h3>Data quality</h3>"), html.indexOf("Does reputation predict targeting?"));
     expect(quality).toContain("Team name variants merged");
     expect(quality).toContain(">2</td>");
   });
