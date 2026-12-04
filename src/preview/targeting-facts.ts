@@ -20,9 +20,9 @@ export type TargetEvent = {
   throwerId: number;
   receiverId: number;
   /**
-   * The other players on the thrower's line whose division is known. An
-   * unknown eligible player is counted in the quality totals rather than
-   * turned into an opportunity.
+   * The other players on the thrower's line with `line_changed = 0`,
+   * any division: the reputation scatter counts every eligible player,
+   * while the gender analyses filter to known divisions.
    */
   eligibleIds: number[];
 };
@@ -264,21 +264,17 @@ export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFac
       }
     }
 
-    // The thrower and receiver are checked before the other eligible
-    // players, so an unresolved actor is counted once and no unknown
-    // teammate is dragged into the eligibility diagnostics.
+    // An unresolved actor no longer removes the event: the catch or drop
+    // happened, and the reputation scatter counts it. The counters stay
+    // as diagnostics, and the gender analyses skip events with an
+    // unknown actor (headline, gender flows, and team breakdowns guard
+    // on their own), so the gender numbers are as they always were.
     const throwerIdentity = identityByPlayer.get(candidate.throwerId);
     const receiverIdentity = identityByPlayer.get(candidate.receiverId);
-    if (throwerIdentity?.division == null) {
-      quality.unresolvedThrowers += 1;
-      continue;
-    }
-    if (receiverIdentity?.division == null) {
-      quality.unresolvedReceivers += 1;
-      continue;
-    }
-    if (throwerIdentity.status === "tentative") tentative.add(throwerIdentity.canonicalKey);
-    if (receiverIdentity.status === "tentative") tentative.add(receiverIdentity.canonicalKey);
+    if (throwerIdentity?.division == null) quality.unresolvedThrowers += 1;
+    if (receiverIdentity?.division == null) quality.unresolvedReceivers += 1;
+    if (throwerIdentity?.status === "tentative") tentative.add(throwerIdentity.canonicalKey);
+    if (receiverIdentity?.status === "tentative") tentative.add(receiverIdentity.canonicalKey);
 
     const lineRows = point.lines.get(thrower.line) ?? [];
     const eligibleIds: number[] = [];

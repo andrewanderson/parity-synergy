@@ -8,8 +8,8 @@ import {
 } from "./targeting-facts.js";
 import { buildTeamNames, type TeamNames } from "./team-names.js";
 import { loadTeamIdentities } from "parity-mcp/data/identity";
-import { openSeasonSkillTable, refreshSeasonSkillFromStore } from "./season-skill.js";
-import { REPUTATION_MIN_POINTS, reputationsForSeason, type ReputationEntry } from "./targeting-reputation.js";
+import { refreshSeasonSkillFromStore } from "./season-skill.js";
+import { reputationsForSeason, type ReputationEntry } from "./targeting-reputation.js";
 
 /**
  * One rate: targets divided by that division's own eligible-receiver
@@ -294,15 +294,18 @@ function headlineForEvents(
   let expectedWomen = 0;
   let expectedEvents = 0;
   for (const event of events) {
+    // The gender headline keeps its old semantics: an event whose
+    // thrower or receiver has no division is not a gendered target.
+    const throwerDivision = facts.get(event.throwerId)?.division;
+    const receiverDivision = facts.get(event.receiverId)?.division;
+    if (throwerDivision === undefined || throwerDivision === null) continue;
+    if (receiverDivision === undefined || receiverDivision === null) continue;
     const divisions = event.eligibleIds
       .map((playerId) => facts.get(playerId)?.division)
       .filter((division): division is PlayerDivision => division !== undefined && division !== null);
     if (divisions.length === 0) continue;
     for (const division of divisions) (division === "open" ? open : women).opportunities += 1;
-    const receiverDivision = facts.get(event.receiverId)?.division;
-    if (receiverDivision !== undefined && receiverDivision !== null) {
-      (receiverDivision === "open" ? open : women).targets += 1;
-    }
+    (receiverDivision === "open" ? open : women).targets += 1;
     expectedWomen += divisions.filter((division) => division === "women").length / divisions.length;
     expectedEvents += 1;
   }
@@ -336,6 +339,10 @@ function genderFlowsForEvents(
   for (const event of events) {
     const thrower = facts.get(event.throwerId)?.division;
     if (thrower === undefined || thrower === null) continue;
+    // Same semantics as the headline: an unknown receiver is not a
+    // gendered target, and the event stays out of the expectations.
+    const receiverDivision = facts.get(event.receiverId)?.division;
+    if (receiverDivision === undefined || receiverDivision === null) continue;
     const divisions = event.eligibleIds
       .map((playerId) => facts.get(playerId)?.division)
       .filter((division): division is PlayerDivision => division !== undefined && division !== null);
@@ -344,7 +351,7 @@ function genderFlowsForEvents(
       const key: FlowKey = `${thrower}->${receiver}`;
       const accumulator = accumulators.get(key)!;
       accumulator.expected += divisions.filter((division) => division === receiver).length / divisions.length;
-      if (facts.get(event.receiverId)?.division === receiver) accumulator.targets += 1;
+      if (receiverDivision === receiver) accumulator.targets += 1;
     }
     accumulators.get(`${thrower}->open`)!.events += 1;
     accumulators.get(`${thrower}->women`)!.events += 1;
@@ -424,28 +431,25 @@ function teamBreakdown(
       .filter((division): division is PlayerDivision => division !== undefined && division !== null);
     const throwerDivision = facts.get(event.throwerId)?.division;
     const receiverDivision = facts.get(event.receiverId)?.division;
-    if (throwerDivision !== undefined && throwerDivision !== null
-      && receiverDivision !== undefined && receiverDivision !== null) {
-      const key = throwerDivision === "open"
-        ? (receiverDivision === "open" ? "openOpen" : "openWomen")
-        : (receiverDivision === "open" ? "womenOpen" : "womenWomen");
-      accumulator.flows[key] += 1;
-    }
+    // Same semantics as the headline: an event with an unknown actor is
+    // not a gendered target for this team.
+    if (throwerDivision === undefined || throwerDivision === null
+      || receiverDivision === undefined || receiverDivision === null) continue;
+    const key = throwerDivision === "open"
+      ? (receiverDivision === "open" ? "openOpen" : "openWomen")
+      : (receiverDivision === "open" ? "womenOpen" : "womenWomen");
+    accumulator.flows[key] += 1;
     if (divisions.length === 0) continue;
-    if (throwerDivision !== undefined && throwerDivision !== null) {
-      const expected = accumulator.expectedFlows;
-      for (const receiver of ["open", "women"] as const) {
-        const share = divisions.filter((division) => division === receiver).length / divisions.length;
-        const key = throwerDivision === "open"
-          ? (receiver === "open" ? "openOpen" : "openWomen")
-          : (receiver === "open" ? "womenOpen" : "womenWomen");
-        expected[key] += share;
-      }
+    const expected = accumulator.expectedFlows;
+    for (const receiver of ["open", "women"] as const) {
+      const share = divisions.filter((division) => division === receiver).length / divisions.length;
+      const key = throwerDivision === "open"
+        ? (receiver === "open" ? "openOpen" : "openWomen")
+        : (receiver === "open" ? "womenOpen" : "womenWomen");
+      expected[key] += share;
     }
     for (const division of divisions) (division === "open" ? accumulator.open : accumulator.women).opportunities += 1;
-    if (receiverDivision !== undefined && receiverDivision !== null) {
-      (receiverDivision === "open" ? accumulator.open : accumulator.women).targets += 1;
-    }
+    (receiverDivision === "open" ? accumulator.open : accumulator.women).targets += 1;
     accumulator.expectedWomen += divisions.filter((division) => division === "women").length / divisions.length;
     accumulator.expectedEvents += 1;
   }
@@ -473,6 +477,7 @@ function playerRows(
   facts: Map<number, PlayerIdentityFacts>,
   labels: Map<string, string>,
   reputations: Map<string, ReputationEntry>,
+  stripKeys: Set<string> = new Set(),
 ): { throwers: ThrowerTargetingRow[]; receivers: ReceiverTargetingRow[] } {
   type ThrowerAccumulator = {
     throws: number;
@@ -522,7 +527,7 @@ function playerRows(
       throwerRows.push({
         pseudonym: labels.get(canonicalKey) ?? canonicalKey,
         division: group.division,
-        percentile: reputations.get(canonicalKey)?.percentile ?? null,
+        percentile: stripKeys.has(canonicalKey) ? null : (reputations.get(canonicalKey)?.percentile ?? null),
         throws: thrower.throws,
         womenTargets: thrower.womenTargets,
         openTargets: thrower.openTargets,
@@ -534,7 +539,7 @@ function playerRows(
       receiverRows.push({
         pseudonym: labels.get(canonicalKey) ?? canonicalKey,
         division: group.division,
-        percentile: reputations.get(canonicalKey)?.percentile ?? null,
+        percentile: stripKeys.has(canonicalKey) ? null : (reputations.get(canonicalKey)?.percentile ?? null),
         asReceiver: rateFrom(receiver),
       });
     }
@@ -646,7 +651,12 @@ function buildReputationScatter(
       pointsOnField: points,
     };
     if (reputation !== null && points >= TARGETING_MIN_SAMPLE) dots.push(dot);
-    else strip.push(dot);
+    else {
+      // A strip dot never carries a percentile: the strip's whole point
+      // is that the player has nothing comparable to rank, whether the
+      // reason is history or this season's floor.
+      strip.push({ ...dot, reputation: null });
+    }
   }
   dots.sort((a, b) => a.reputation! - b.reputation! || a.canonicalKey.localeCompare(b.canonicalKey));
   strip.sort((a, b) => a.canonicalKey.localeCompare(b.canonicalKey));
@@ -678,7 +688,6 @@ export function buildTargetingSeason(
   const unadjustedCore = headlineForEvents(events, identityByPlayer).headline;
   const genderFlows = genderFlowsForEvents(events, identityByPlayer);
 
-  const rows = playerRows(events, active, identityByPlayer, labels, reputations);
   const scatter = buildReputationScatter(
     events,
     activeKeyDivisions(db, leagueId, identityByPlayer),
@@ -687,6 +696,10 @@ export function buildTargetingSeason(
     reputations,
     pointsOnField(db, leagueId, identityByPlayer),
   );
+  // The tables agree with the strip: a player the chart cannot rank
+  // prints "none" in the percentile column too.
+  const stripKeys = new Set(scatter.scatter.strip.map((dot) => dot.canonicalKey));
+  const rows = playerRows(events, active, identityByPlayer, labels, reputations, stripKeys);
   return {
     leagueId,
     unadjusted: unadjustedCore,

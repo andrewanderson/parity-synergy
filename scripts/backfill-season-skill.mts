@@ -56,7 +56,10 @@ for (const leagueId of leagues) {
     const response = await fetch(`${baseUrl}/api/${leagueId}/stats`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
-    const stats = typeof payload === "object" && payload !== null ? (payload as { stats?: unknown }).stats : payload;
+    const stats = typeof payload === "object" && payload !== null ? (payload as { stats?: unknown }).stats : undefined;
+    if (typeof stats !== "object" || stats === null || Array.isArray(stats)) {
+      throw new Error("payload has no stats object");
+    }
     const rows = parseApiSeasonStats(stats);
     storeApiSeasonSkill(db, leagueId, rows);
     console.log(`league ${leagueId}: ${rows.length} players`);

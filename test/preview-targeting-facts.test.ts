@@ -156,7 +156,7 @@ describe("targetFacts", () => {
     db.close();
   });
 
-  it("counts an unknown thrower without counting its unknown teammates", () => {
+  it("emits an unknown thrower's target and counts the thrower, without counting unknown teammates", () => {
     const db = buildFixtureStore([
       {
         league: 1,
@@ -175,13 +175,15 @@ describe("targetFacts", () => {
     ]);
     db.prepare("UPDATE players SET division = 'women' WHERE name = 'Receiver'").run();
     const facts = targetFacts(db, identityMap(["Receiver"]));
-    expect(facts.events).toHaveLength(0);
+    // The event exists (the scatter counts it); the gender analyses skip
+    // it on their own.
+    expect(facts.events).toHaveLength(1);
     expect(facts.quality.unresolvedThrowers).toBe(1);
     expect(facts.quality.unresolvedReceivers).toBe(0);
     db.close();
   });
 
-  it("counts an unknown receiver once and does not call the line ineligible", () => {
+  it("emits an unknown receiver's target and counts the receiver once", () => {
     const db = buildFixtureStore([
       {
         league: 1,
@@ -200,7 +202,7 @@ describe("targetFacts", () => {
     ]);
     db.prepare("UPDATE players SET division = 'open' WHERE name IN ('Thrower','OpenPeer')").run();
     const facts = targetFacts(db, identityMap(["Thrower", "OpenPeer"]));
-    expect(facts.events).toHaveLength(0);
+    expect(facts.events).toHaveLength(1);
     expect(facts.quality.unresolvedReceivers).toBe(1);
     expect(facts.quality.unresolvedThrowers).toBe(0);
     expect(facts.quality.noEligibleReceivers).toBe(0);

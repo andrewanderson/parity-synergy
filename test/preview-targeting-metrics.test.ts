@@ -475,22 +475,17 @@ describe("buildTargetingSeason", () => {
   });
 
   it("aggregates aliases before ranking salary per point", () => {
-    const db = buildFixtureStore([
-      {
-        league: 9,
-        week: 1,
-        points: [
-          {
-            offense: [
-              { player: "Alias A", rules: [] },
-              { player: "Alias One", rules: [] },
-              { player: "Plain Woman", rules: [] },
-            ],
-            defense: [],
-          },
-        ],
-      },
-    ]);
+    // Twenty points so all three identities clear the 20-points-on-field
+    // floor and keep their percentiles out of the strip.
+    const points = Array.from({ length: 20 }, () => ({
+      offense: [
+        { player: "Alias A", rules: [] },
+        { player: "Alias One", rules: [] },
+        { player: "Plain Woman", rules: [] },
+      ],
+      defense: [],
+    }));
+    const db = buildFixtureStore([{ league: 9, week: 1, points }]);
     const baseline = db.prepare(
       "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', ?, ?, ?)",
     );
@@ -551,28 +546,19 @@ describe("buildTargetingSeason", () => {
   });
 
   it("ranks reputation percentiles from the window's season_skill rows", () => {
-    const db = buildFixtureStore([
-      {
-        league: 9,
-        week: 1,
-        points: [
-          {
-            offense: [
-              { player: "Vet", rules: [["COMPLETION", 500, 0]] },
-              { player: "Peer", rules: [["CATCH", 500, 0]] },
-            ],
-            defense: [],
-          },
-          {
-            offense: [
-              { player: "Peer", rules: [["COMPLETION", 500, 0]] },
-              { player: "Vet", rules: [["CATCH", 500, 0]] },
-            ],
-            defense: [],
-          },
+    // Twenty alternating points: each player throws ten and catches ten,
+    // so both meet the 20-points-on-field floor and leave the strip.
+    const points = Array.from({ length: 20 }, (_, index) => {
+      const [thrower, receiver] = index % 2 === 0 ? ["Vet", "Peer"] : ["Peer", "Vet"];
+      return {
+        offense: [
+          { player: thrower, rules: [["COMPLETION", 500, 0]] },
+          { player: receiver, rules: [["CATCH", 500, 0]] },
         ],
-      },
-    ]);
+        defense: [],
+      };
+    });
+    const db = buildFixtureStore([{ league: 9, week: 1, points }]);
     db.prepare("UPDATE players SET division = 'women'").run();
     openSeasonSkillTable(db);
     const seedSkill = db.prepare(
@@ -614,9 +600,55 @@ describe("buildTargetingSeason", () => {
     // Ranked dots are in reputation order.
     const percentiles = season.reputationScatter.dots.map((dot) => dot.reputation);
     expect([...percentiles].sort((a, b) => a! - b!)).toEqual(percentiles);
-    // The strip holds the thin-season player and the no-history player.
+    // The strip holds the thin-season player and the no-history player,
+    // and neither strip dot carries a percentile even when history
+    // exists (thin's league-9 rows do).
     const stripKeys = season.reputationScatter.strip.map((dot) => dot.canonicalKey);
     expect(stripKeys).toEqual(["nohistory", "thin"]);
+    for (const dot of season.reputationScatter.strip) {
+      expect(dot.reputation).toBeNull();
+    }
+    db.close();
+  });
+
+  it("counts an unknown-division receiver's own catches in the scatter", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "OpenThrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "NoDiv", rules: [["CATCH", 500, 0]] },
+              { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    for (const name of ["OpenThrower", "OpenPeer"]) {
+      db.prepare("UPDATE players SET division = 'open' WHERE name = ?").run(name);
+    }
+    const identities = identityMap([
+      ["OpenThrower", "open"],
+      ["OpenPeer", "open"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    // NoDiv caught the pass: their dot is on the strip (no reputation)
+    // but its rate counts the catch and the one opportunity they had.
+    const dot = season.reputationScatter.strip.find((entry) => entry.canonicalKey === "nodiv")!;
+    expect(dot).toBeDefined();
+    expect(dot.perOpp).toEqual({ targets: 1, opportunities: 1, per100: 100 });
+    // The gender numbers are unchanged from when such events were
+    // dropped wholesale: the event stays out of the headline, the flows,
+    // and the expected-women share, because the receiver has no
+    // division.
+    expect(season.unadjusted.open).toEqual({ targets: 0, opportunities: 0, per100: null });
+    expect(season.unadjusted.women).toEqual({ targets: 0, opportunities: 0, per100: null });
+    expect(season.unadjusted.ratio).toBeNull();
+    expect(season.genderFlows.find((flow) => flow.thrower === "open" && flow.receiver === "open")!.expected).toBe(0);
     db.close();
   });
 

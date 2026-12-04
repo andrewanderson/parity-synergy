@@ -1,8 +1,7 @@
-import { escapeXml, formatNumber } from "./charts.js";
+import { escapeXml } from "./charts.js";
 import { BASE_STYLE } from "./style.js";
 import type { TargetRate, TargetingData, TargetingSeason } from "./targeting-metrics.js";
 import { targetingGrade, type TargetingGrade } from "./targeting-metrics.js";
-import type { ReceiverTargetingRow, ThrowerTargetingRow } from "./targeting-metrics.js";
 import { renderReputationScatter } from "./targeting-scatter.js";
 
 /**
@@ -198,10 +197,6 @@ function flowMarker(observed: number, expected: number): string {
 }
 
 type FlowPair = { thrower: "open" | "women"; receiver: "open" | "women" };
-
-function flowLabel(flow: FlowPair): string {
-  return `${flow.thrower === "open" ? "Open" : "Woman"}->${flow.receiver === "open" ? "Open" : "Woman"}`;
-}
 
 /** One hover-cell flow: the marker alone carries the comparison. */
 function flowCell(label: string, observed: number, expected: number): string {
@@ -450,8 +445,9 @@ export function renderTargetingPage(data: TargetingData & { generatedAt: string 
   <p class="lede muted">This report measures recorded targets, not every intended throw. Throwaways have no
   recorded receiver, so they are excluded. Rates are targets per 100 opportunities, where every other
   eligible player on the thrower's line gets one opportunity. Reputation is the recency-weighted
-  percentile of salary per point over the three seasons before the one shown, ranked within each
-  division among players active in that season; it never uses the season being shown.</p>
+  percentile of salary per point over the three seasons before the one shown, each season's
+  percentile ranked across all players active in that season (one shared axis, so Open and Women
+  dots sit on the same scale); it never uses the season being shown.</p>
   <p class="small muted">Generated ${escapeXml(data.generatedAt)}. These are the recorded facts of
   each season as played; sample sizes are printed beside every rate.
   Rows marked small sample have fewer than 20 throws or opportunities.</p>

@@ -55,13 +55,15 @@ export function reputationsForSeason(
     .filter((leagueId) => seasonLeagueId - WINDOW_SIZE <= leagueId)
     .sort((a, b) => b - a)
     .slice(0, WINDOW_SIZE);
-  const weightByLeague = new Map<number, number>();
-  windowLeagues.forEach((leagueId, index) => weightByLeague.set(leagueId, WINDOW_WEIGHTS[index]!));
   if (windowLeagues.length === 0) return new Map();
 
-  type PerSeason = { pct: number; points: number };
+  type PerSeason = { pct: number; points: number; weight: number };
   const seasonsByCanonical = new Map<string, PerSeason[]>();
   for (const leagueId of windowLeagues) {
+    // The weight is the calendar season's, not the player's position in
+    // their own history: a player who sat out the middle season gets the
+    // oldest season's 1/6, not the middle one's 2/6.
+    const weight = WINDOW_WEIGHTS[seasonLeagueId - 1 - leagueId]!;
     // Aggregate the league's raw keys to canonical identities first, so
     // an alias split across two player rows ranks once.
     type Aggregate = { points: number; weighted: number };
@@ -86,7 +88,7 @@ export function reputationsForSeason(
       for (let member = index; member < end; member += 1) {
         const [key, aggregate] = ranked[member]!;
         const list = seasonsByCanonical.get(key) ?? [];
-        list.push({ pct, points: aggregate.points });
+        list.push({ pct, points: aggregate.points, weight });
         seasonsByCanonical.set(key, list);
       }
       index = end;
@@ -97,16 +99,14 @@ export function reputationsForSeason(
   for (const [key, seasons] of seasonsByCanonical) {
     const points = seasons.reduce((sum, season) => sum + season.points, 0);
     if (points < REPUTATION_MIN_POINTS) continue;
-    // The list was filled in window order (newest league first), so
-    // season index i takes window weight i, and a shorter history
-    // renormalizes over the weights it actually has.
+    // Each season carries its own calendar weight, so a short or gapped
+    // history renormalizes over the weights it actually has.
     let weighted = 0;
     let weight = 0;
-    seasons.forEach((season, index) => {
-      const weightValue = WINDOW_WEIGHTS[Math.min(index, WINDOW_WEIGHTS.length - 1)]!;
-      weighted += season.pct * weightValue;
-      weight += weightValue;
-    });
+    for (const season of seasons) {
+      weighted += season.pct * season.weight;
+      weight += season.weight;
+    }
     result.set(key, {
       percentile: weighted / weight,
       seasons: seasons.length,

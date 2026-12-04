@@ -92,6 +92,26 @@ describe("reputationsForSeason", () => {
     expect(entry.percentile).toBeCloseTo(75, 6);
   });
 
+  it("weights by calendar season, not by seasons present (a skipped window season keeps its weight)", () => {
+    const db = openDb(":memory:");
+    seed(db, [
+      // League 24 (N-1) and league 22 (N-3); the player sat out 23.
+      // League 22: two players -> percentiles 25 (skippy) and 75 (peer).
+      [22, "skippy", 100, 1000],
+      [22, "peer22", 100, 5000],
+      // League 24: two players -> skippy 75, peer 25.
+      [24, "skippy", 100, 4000],
+      [24, "peer24", 100, 1000],
+      // League 23 exists but skippy is absent from it.
+      [23, "other", 100, 1000],
+    ]);
+    const map = reputationsForSeason(db, 25, NO_OVERLAY);
+    // Calendar weights: (3/6)*75 (league 24) + (1/6)*25 (league 22) = 41.667.
+    // Index-weighting would give (3/6)*75 + (2/6)*25 = 45.833.
+    expect(map.get("skippy")!.seasons).toBe(2);
+    expect(map.get("skippy")!.percentile).toBeCloseTo((3 * 75 + 25) / 4, 6);
+  });
+
   it("pins the midpoint percentile on a two-player league", () => {
     const db = openDb(":memory:");
     seed(db, [

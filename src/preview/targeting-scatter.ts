@@ -42,6 +42,9 @@ function ordinal(percentile: number): string {
 }
 
 function ordinalSuffix(percentile: number): string {
+  // A fractional percentile (12.5) always reads "th"; only a whole
+  // number takes st/nd/rd.
+  if (!Number.isInteger(Math.round(percentile * 10) / 10)) return "th";
   return ordinal(percentile).slice(String(Math.round(percentile)).length);
 }
 
@@ -124,14 +127,17 @@ function dotMarks(scatter: ReputationScatter, mode: RateMode): string {
 }
 
 function yAxisLabels(mode: RateMode): string {
+  // Both modes share the same five tick positions (the points axis is
+  // exactly three times the opportunities axis), so the geometry is
+  // computed once and only the labels differ: 0-40 per opportunity,
+  // 0-120 per point.
   const ticks = [0, 10, 20, 30, 40].map((value) => ({
-    value,
-    y: yFor(mode, value),
     label: mode === "opportunities" ? String(value) : String(value * 3),
+    y: yFor("opportunities", value),
   }));
   return `<g data-y-label="${mode}" font-size="10" fill="currentColor" text-anchor="end"${mode === "points" ? ' style="display:none"' : ""}>` +
     ticks
-      .map((tick) => `<text data-y-tick="${mode}" x="${PAD_LEFT - 6}" y="${tick.y.toFixed(1) + 3}"${mode === "points" ? ' style="display:none"' : ""}>${tick.label}</text>`)
+      .map((tick) => `<text data-y-tick="${mode}" x="${PAD_LEFT - 6}" y="${(tick.y + 3).toFixed(1)}"${mode === "points" ? ' style="display:none"' : ""}>${tick.label}</text>`)
       .join("") +
     `</g>`;
 }

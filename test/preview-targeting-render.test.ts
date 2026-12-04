@@ -272,6 +272,20 @@ describe("renderTargetingPage", () => {
     expect(script).toContain("dot-layer");
   });
 
+  it("places the points-mode y tick labels at their true heights", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    const ticksOf = (mode: string) =>
+      [...section.matchAll(new RegExp(`<text data-y-tick="${mode}"[^>]*y="([\\d.]+)"[^>]*>(\\d+)</text>`, "g"))]
+        .map((match) => ({ y: Number(match[1]), label: Number(match[2]) }));
+    // Labels ascend only as y descends: the 120 tick sits at the top of
+    // the axis, at the same heights as the opportunities ticks.
+    const points = ticksOf("points");
+    expect(points.map((tick) => tick.label)).toEqual([0, 30, 60, 90, 120]);
+    expect([...points].sort((a, b) => a.y - b.y).map((tick) => tick.label)).toEqual([120, 90, 60, 30, 0]);
+    const opportunities = ticksOf("opportunities");
+    expect(points.map((tick) => tick.y)).toEqual(opportunities.map((tick) => tick.y));
+  });
+
   it("marks divisions by shape and keeps the unknown division neutral", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
     expect(section).toContain('class="dot-open"');
