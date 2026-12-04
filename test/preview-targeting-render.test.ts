@@ -246,9 +246,8 @@ describe("renderTargetingPage", () => {
     expect(hover).toContain("↓ 20");
     expect(hover).toContain("≈ 15");
     expect(hover).toContain("↓ 25");
-    expect(hover).toContain("25 expected");
-    expect(hover).toContain("15 expected");
-    expect(hover).not.toMatch(/\b0 expected/);
+    // The markers carry the comparison; the expected counts stay out.
+    expect(hover).not.toMatch(/expected/);
   });
 
   it("renders an unavailable team grade without a bar", () => {
@@ -278,7 +277,7 @@ describe("renderTargetingPage", () => {
     expect(hover).toContain("↓ 21");
     expect(hover).toContain("≈ 19");
     expect(hover).toContain("↑ 61");
-    expect(hover).toContain("71 expected");
+    expect(hover).not.toMatch(/expected/);
     expect(hover).toContain("Score 1.584");
     expect(hover).toContain("Total recorded passes 181");
   });

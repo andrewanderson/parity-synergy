@@ -94,7 +94,6 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .bar-wrap { position: relative; }
 .mini-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 0 0 6px; }
 .mf { display: flex; justify-content: space-between; border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
-.mf-exp { color: var(--muted); font-weight: 400; }
 .tf-line { color: var(--muted); margin: 0; }
 .team-nobar { flex: 1; color: var(--muted); font-size: 12px; }
 `;
@@ -194,12 +193,9 @@ function flowLabel(flow: FlowPair): string {
   return `${flow.thrower === "open" ? "Open" : "Woman"}->${flow.receiver === "open" ? "Open" : "Woman"}`;
 }
 
-/** One hover-cell flow: the marker carries its sample; expectation sits beside it. */
+/** One hover-cell flow: the marker alone carries the comparison. */
 function flowCell(label: string, observed: number, expected: number): string {
-  const expectedText = expected > 0
-    ? ` <span class="mf-exp">${escapeXml(count(Math.round(expected)))} expected</span>`
-    : "";
-  return `<div class="mf"><span>${escapeXml(label)}</span><b>${flowMarker(observed, expected)} ${escapeXml(count(observed))}${expectedText}</b></div>`;
+  return `<div class="mf"><span>${escapeXml(label)}</span><b>${flowMarker(observed, expected)} ${escapeXml(count(observed))}</b></div>`;
 }
 
 /** The four flow cells shared by the team and season hover cards. */
