@@ -247,15 +247,46 @@ describe("renderTargetingPage", () => {
     expect(html).not.toContain("Level 2");
   });
 
-  it("draws one scatter with band edges, a step line, and shared tick labels", () => {
+  it("draws one scatter with band edges, division step lines, and shared tick labels", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
-    expect(section.match(/<svg/g)).toHaveLength(1);
+    // One main chart svg plus one lane svg per mode that has strip dots.
+    expect(section.match(/<svg/g)).toHaveLength(3);
     // Ticks under the quintile edges, exactly 0..100 by 20.
     const ticks = [...section.matchAll(/data-x-tick="([\d.]+)"/g)].map((match) => Number(match[1]));
     expect(ticks).toEqual([0, 20, 40, 60, 80, 100]);
-    expect(section).toContain('class="band-step"');
+    // One step per division per mode, each in the division's colour.
+    expect(section.match(/class="band-step band-open"/g)).toHaveLength(2);
+    expect(section.match(/class="band-step band-women"/g)).toHaveLength(2);
     // Dashed verticals at the four interior band edges.
     expect(section.match(/data-band-edge/g)).toHaveLength(4);
+    // The legend names the shapes and colours.
+    expect(section).toContain("legend-open");
+    expect(section).toContain("legend-women");
+  });
+
+  it("tops both y scales at 100 with mode-specific labels", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section).not.toContain(">120<");
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
+    const opportunities = [...mainChart.matchAll(/<text data-y-tick="opportunities"[^>]*>(\d+)<\/text>/g)].map((match) => match[1]);
+    expect(opportunities).toEqual(["0", "10", "20", "30", "40"]);
+    const points = [...mainChart.matchAll(/<text data-y-tick="points"[^>]*>(\d+)<\/text>/g)].map((match) => match[1]);
+    expect(points).toEqual(["0", "25", "50", "75", "100"]);
+  });
+
+  it("spreads the no-reputation players across a lane below the chart", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    expect(section).toContain("No reputation yet");
+    // The lane is its own svg with no x ticks: its x carries no meaning.
+    const lane = section.slice(section.indexOf("strip-lane"));
+    expect(lane.match(/data-x-tick/g)).toBeNull();
+    // Lane dots keep the mode layers and the division shapes, spread
+    // across the width so they can be hovered. The single fixture strip
+    // dot sits mid-lane (PAD_LEFT + PLOT_WIDTH / 2 = 274).
+    expect(lane).toContain('data-dot-layer="opportunities"');
+    expect(lane).toContain('data-dot-layer="points"');
+    expect(lane).toContain("dot-women");
+    expect(lane).toContain('cx="274"');
   });
 
   it("carries both rate modes with a toggle and swaps the y axis with the dots", () => {
@@ -272,17 +303,21 @@ describe("renderTargetingPage", () => {
     expect(script).toContain("dot-layer");
   });
 
-  it("places the points-mode y tick labels at their true heights", () => {
+  it("places the y tick labels at their true heights on both modes", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
     const ticksOf = (mode: string) =>
-      [...section.matchAll(new RegExp(`<text data-y-tick="${mode}"[^>]*y="([\\d.]+)"[^>]*>(\\d+)</text>`, "g"))]
+      [...mainChart.matchAll(new RegExp(`<text data-y-tick="${mode}"[^>]*y="([\\d.]+)"[^>]*>(\\d+)</text>`, "g"))]
         .map((match) => ({ y: Number(match[1]), label: Number(match[2]) }));
-    // Labels ascend only as y descends: the 120 tick sits at the top of
-    // the axis, at the same heights as the opportunities ticks.
-    const points = ticksOf("points");
-    expect(points.map((tick) => tick.label)).toEqual([0, 30, 60, 90, 120]);
-    expect([...points].sort((a, b) => a.y - b.y).map((tick) => tick.label)).toEqual([120, 90, 60, 30, 0]);
+    // Labels ascend only as y descends: the top tick sits at the top of
+    // the axis. Both modes now share the same five heights, capped at
+    // 100.
     const opportunities = ticksOf("opportunities");
+    expect(opportunities.map((tick) => tick.label)).toEqual([0, 10, 20, 30, 40]);
+    expect([...opportunities].sort((a, b) => a.y - b.y).map((tick) => tick.label)).toEqual([40, 30, 20, 10, 0]);
+    const points = ticksOf("points");
+    expect(points.map((tick) => tick.label)).toEqual([0, 25, 50, 75, 100]);
+    expect([...points].sort((a, b) => a.y - b.y).map((tick) => tick.label)).toEqual([100, 75, 50, 25, 0]);
     expect(points.map((tick) => tick.y)).toEqual(opportunities.map((tick) => tick.y));
   });
 

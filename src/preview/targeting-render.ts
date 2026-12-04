@@ -97,12 +97,19 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .tf-line { color: var(--muted); margin: 0; }
 .team-nobar { flex: 1; color: var(--muted); font-size: 12px; }
 .pill { border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 16px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
-.pill-active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.pill-active { background: var(--wash); border-color: var(--muted); box-shadow: inset 0 0 0 1px var(--muted); }
 .scatter-toggle { margin-bottom: 6px; }
-.scatter-wrap svg { background: #ffffff; border: 1px solid var(--line); border-radius: 8px; }
-.dot-open { fill: #1b1b1a; }
-.dot-women { fill: #1b1b1a; }
+.legend { display: inline-flex; gap: 12px; margin-left: 10px; font-size: 12px; color: var(--muted); }
+.legend-open, .legend-women, .legend-unknown { display: inline-flex; align-items: center; gap: 3px; }
+.scatter-wrap svg { background: #ffffff; border: 1px solid var(--line); border-radius: 8px; display: block; }
+.scatter-wrap .strip-lane svg { margin-top: 4px; }
+.dot-open { fill: #1b6ac9; stroke: none; }
+.dot-women { fill: #c2410c; stroke: none; }
 .dot-unknown { fill: #8c959f; }
+.band-open { stroke: #1b6ac9; fill: #1b6ac9; }
+.band-women { stroke: #c2410c; fill: #c2410c; }
+.strip-lane .dot-open { fill: #1b6ac9; }
+.strip-lane .dot-women { fill: #c2410c; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
@@ -403,11 +410,11 @@ function seasonSection(season: TargetingSeason): string {
     <h3>Does reputation predict targeting?</h3>
     <p class="muted">Each dot is one player this season. The x position is their reputation: the
     recency-weighted percentile of salary per point over the three seasons before this one (nothing
-    from this season). Players with no rankable history, or under 20 points on the field, sit on the
-    strip at the right instead of a fake middle. The green step is the quintile band rate: each
-    band's combined targets per 100 combined opportunities (or, under the other toggle, per 100
-    points on field). Triangles are Open players, circles
-    are Women, grey circles have an unknown division. Hover any dot for both rates and samples.</p>
+    from this season). Players with no rankable history, or under 20 points on the field, sit in the
+    lane below the chart instead of a fake middle position. In each reputation band the dashed
+    measure lines show that band's combined Open rate and combined Women rate, each in its
+    division's colour (Open triangles, Women circles, grey circles for an unknown division). Hover
+    any dot for both rates and samples.</p>
     ${renderReputationScatter(season.reputationScatter, season.leagueId)}
   </section>`;
 }
