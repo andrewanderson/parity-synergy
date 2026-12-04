@@ -9,8 +9,13 @@ import type { DataSource } from "parity-mcp/data/source";
  * game with these two on one line, so the game actually moves the
  * rating: a pair that was never on a roster together would leave the
  * numbers unchanged and the test would pass with a broken window.
+ *
+ * The pair is roster-checked against the live API before being pinned:
+ * the same fixture with players 104/174 went stale when trades split
+ * them across teams (spec 10.4's drift family). Des and Andrew are
+ * teammates as of the 2026-12 re-pin.
  */
-const PAIR_ON_ONE_ROSTER = [104, 174];
+const PAIR_ON_ONE_ROSTER = [111, 55];
 
 describe("resolveAndRateTeams", () => {
   // resolveAndRateTeams costs several seconds over the real store plus

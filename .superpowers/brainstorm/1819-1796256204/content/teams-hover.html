@@ -1,0 +1,107 @@
+<h2>Teams, two ways</h2>
+<p class="subtitle">Season 25, real numbers. Hover any team row to see the hover card. Option A keeps the fairness see-saw bar per team; Option B swaps it for a stacked bar of where that team's targets actually went. Grades shown here are from the ratio alone; the build will add per-team intervals, which can soften a grade.</p>
+
+<style>
+  .tw { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid #e8e6e0; background: #fff; }
+  .tw:hover { background: #f6f4ee; }
+  .twname { width: 260px; font-size: 13px; }
+  .tgrade { width: 34px; text-align: center; font-size: 24px; font-weight: 800; }
+  .gA { color: #1c7c31; } .gB { color: #4f8a1e; } .gC { color: #a06a00; } .gCm { color: #b55d00; } .gD { color: #b03a1a; } .gDm { color: #8f1d12; } .gF { color: #5c0e07; }
+  .track { position: relative; height: 10px; background: #e4e2dc; border-radius: 5px; flex: 1; margin-right: 24px; }
+  .parity { position: absolute; top: -4px; bottom: -4px; left: 50%; width: 2px; background: #1b1b1a; }
+  .whisker { position: absolute; top: 3px; height: 4px; background: rgba(27,27,26,0.35); border-radius: 2px; }
+  .dot { position: absolute; top: -2px; width: 14px; height: 14px; border-radius: 50%; transform: translateX(-50%); z-index: 2; }
+  .ends { position: absolute; top: 13px; font-size: 9px; color: #777; transform: translateX(-50%); }
+  .stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; flex: 1; margin-right: 24px; }
+  .stack div { height: 100%; }
+  .hovercard {
+    display: none; position: absolute; right: 8px; top: 100%; z-index: 20; width: 300px;
+    background: #fffdf8; border: 1px solid #b9b5aa; border-radius: 8px; padding: 10px 12px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.15); font-size: 12px;
+  }
+  .tw:hover .hovercard { display: block; }
+  .hovercard table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .hovercard td { padding: 2px 4px; border-bottom: 1px dotted #ddd; }
+  .mini-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 6px; }
+  .mf { display: flex; justify-content: space-between; border: 1px solid #e2dfd6; border-radius: 5px; padding: 2px 6px; }
+  .muted { color: #777; }
+</style>
+
+<script>
+  function pos(r) { return Math.max(0, Math.min(100, ((r - 0.70) / 0.60) * 100)); }
+  function seesaw(ratio, lo, hi, colour) {
+    return '<div class="track"><div class="parity"></div>'
+      + '<div class="whisker" style="left:' + pos(lo) + '%;width:' + (pos(hi) - pos(lo)) + '%"></div>'
+      + '<div class="dot" style="left:' + pos(ratio) + '%;background:' + colour + '"></div>'
+      + '<div class="ends" style="left:' + pos(lo) + '%">' + lo.toFixed(2) + '</div>'
+      + '<div class="ends" style="left:' + pos(hi) + '%">' + hi.toFixed(2) + '</div>'
+      + '</div>';
+  }
+  function hoverCard(t) {
+    return '<div class="hovercard"><b>' + t.name + '</b>'
+      + '<table><tr><td>Open rate</td><td style="text-align:right">' + t.o + ' per 100 <span class="muted">(' + t.ot + ' / ' + t.oo + ')</span></td></tr>'
+      + '<tr><td>Woman rate</td><td style="text-align:right">' + t.w + ' per 100 <span class="muted">(' + t.wt + ' / ' + t.wo + ')</span></td></tr>'
+      + '<tr><td>Ratio</td><td style="text-align:right">' + t.ratio + '</td></tr>'
+      + '<tr><td>Expected woman share</td><td style="text-align:right">' + t.exp + '</td></tr></table>'
+      + '<div class="mini-flow">'
+      + '<div class="mf"><span>O&rightarrow;O</span><b>' + t.fooo + '</b></div>'
+      + '<div class="mf"><span>O&rightarrow;W</span><b>' + t.fow + '</b></div>'
+      + '<div class="mf"><span>W&rightarrow;O</span><b>' + t.fwo + '</b></div>'
+      + '<div class="mf"><span>W&rightarrow;W</span><b>' + t.fww + '</b></div>'
+      + '</div></div>';
+  }
+  const TEAMS = [
+    { name: "Huck to the Future (Deanna)", g: "B", gc: "gB", o: 20.5, ot: 343, oo: 1677, w: 19.1, wt: 167, wo: 873, ratio: 0.935, exp: 0.342, fooo: 215, fow: 148, fwo: 128, fww: 19, lo: 0.84, hi: 1.03 },
+    { name: "A Handler's Guide to the Galaxy Point (Heath)", g: "D-", gc: "gDm", o: 22.0, ot: 378, oo: 1715, w: 16.3, wt: 153, wo: 940, ratio: 0.738, exp: 0.354, fooo: 276, fow: 133, fwo: 102, fww: 20, lo: 0.66, hi: 0.82 },
+    { name: "The Away Team (Al)", g: "C-", gc: "gCm", o: 21.3, ot: 366, oo: 1722, w: 17.7, wt: 165, wo: 933, ratio: 0.832, exp: 0.351, fooo: 257, fow: 145, fwo: 109, fww: 20, lo: 0.75, hi: 0.92 },
+    { name: "Hold the Force, Luke (Cath)", g: "C", gc: "gC", o: 21.1, ot: 380, oo: 1797, w: 17.8, wt: 170, wo: 953, ratio: 0.844, exp: 0.347, fooo: 260, fow: 143, fwo: 120, fww: 27, lo: 0.76, hi: 0.93 },
+    { name: "Set Phasers to Huck (Nick)", g: "B", gc: "gB", o: 19.8, ot: 332, oo: 1681, w: 20.5, wt: 171, wo: 834, ratio: 1.038, exp: 0.332, fooo: 192, fow: 139, fwo: 140, fww: 32, lo: 0.93, hi: 1.15 },
+    { name: "Twenty Thousand Hammers (Gabe)", g: "F", gc: "gF", o: 22.5, ot: 391, oo: 1738, w: 15.3, wt: 140, wo: 917, ratio: 0.679, exp: 0.345, fooo: 259, fow: 127, fwo: 132, fww: 13, lo: 0.60, hi: 0.76 },
+    { name: "Disc Side of the Force (Noah)", g: "D", gc: "gD", o: 21.8, ot: 419, oo: 1918, w: 16.6, wt: 173, wo: 1042, ratio: 0.760, exp: 0.352, fooo: 305, fow: 145, fwo: 114, fww: 28, lo: 0.68, hi: 0.84 },
+    { name: "The Empire Throws Back (Des)", g: "F", gc: "gF", o: 22.3, ot: 422, oo: 1894, w: 15.7, wt: 157, wo: 1001, ratio: 0.704, exp: 0.346, fooo: 287, fow: 135, fwo: 135, fww: 22, lo: 0.63, hi: 0.79 },
+  ];
+</script>
+
+<div class="options">
+  <div class="option" data-choice="seesaw" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Grade + see-saw bar per team</h3>
+      <p>Same fairness picture as the season card, one row per team. Hover for the dense numbers and the team's mini gender flows.</p>
+      <div class="mockup-body" style="margin-top:10px;border:1px solid #d8d5cd;border-radius:8px;overflow:visible;">
+        <div id="rowsA"></div>
+      </div>
+      <script>
+        document.getElementById('rowsA').innerHTML = TEAMS.map(t =>
+          '<div class="tw"><div class="twname">' + t.name + '</div><div class="tgrade ' + t.gc + '">' + t.g + '</div>'
+          + seesaw(t.ratio, t.lo, t.hi, { gA:'#1c7c31', gB:'#4f8a1e', gC:'#a06a00', gCm:'#b55d00', gD:'#b03a1a', gDm:'#8f1d12', gF:'#5c0e07' }[t.gc])
+          + hoverCard(t) + '</div>').join('');
+      </script>
+    </div>
+  </div>
+
+  <div class="option" data-choice="stacked" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Grade + stacked flow bar per team</h3>
+      <p>The stacked bar shows where the team's targets went (O&rightarrow;O, O&rightarrow;W, W&rightarrow;O, W&rightarrow;W as colour bands), grade at the right. Hover shows the same card with counts, but the bar itself does not say fair or unfair against expectation.</p>
+      <div class="mockup-body" style="margin-top:10px;border:1px solid #d8d5cd;border-radius:8px;">
+        <div id="rowsB"></div>
+      </div>
+      <script>
+        document.getElementById('rowsB').innerHTML = TEAMS.map(t => {
+          const total = t.fooo + t.fow + t.fwo + t.fww;
+          const pct = (n) => (n / total * 100).toFixed(1) + '%';
+          return '<div class="tw"><div class="twname">' + t.name + '</div><div class="tgrade ' + t.gc + '">' + t.g + '</div>'
+            + '<div class="stack">'
+            + '<div style="width:' + pct(t.fooo) + ';background:#8fb8de" title="O->O ' + t.fooo + '"></div>'
+            + '<div style="width:' + pct(t.fow) + ';background:#e8a9a0" title="O->W ' + t.fow + '"></div>'
+            + '<div style="width:' + pct(t.fwo) + ';background:#a8cfae" title="W->O ' + t.fwo + '"></div>'
+            + '<div style="width:' + pct(t.fww) + ';background:#d9b96e" title="W->W ' + t.fww + '"></div>'
+            + '</div>' + hoverCard(t) + '</div>';
+        }).join('');
+      </script>
+      <p style="font-size:11px;color:#777;margin-top:6px;">Colour bands: blue O&rightarrow;O, red O&rightarrow;W, green W&rightarrow;O, amber W&rightarrow;W.</p>
+    </div>
+  </div>
+</div>

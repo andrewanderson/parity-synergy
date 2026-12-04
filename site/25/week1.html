@@ -1,0 +1,1152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --ink: #1b1b1a;
+  --muted: #5d5d59;
+  --line: #d9d9d4;
+  --paper: #ffffff;
+  --wash: #f6f6f3;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 24px 20px 56px;
+  background: var(--wash);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+}
+h1 { font-size: 26px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 40px 0 12px; padding-top: 14px; border-top: 2px solid var(--ink); }
+h3 { font-size: 16px; margin: 0 0 8px; }
+p { margin: 8px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.tabular { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+/* The lede is the section's opening paragraph, given a wider measure than
+   a body paragraph. Sentences sit in their own paragraphs, so each one
+   wraps naturally instead of a forced balance dragging the break into
+   the middle of a phrase. */
+.lede { max-width: 900px; }
+.cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+@media (min-width: 900px) {
+  .cards { grid-template-columns: 1fr 1fr; }
+}
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px 12px;
+  break-inside: avoid;
+}
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.card-head h3 { margin: 0; flex: 1 1 auto; min-width: 0; }
+/* The rating block takes only the width its own content needs, so the
+   number sits against the card's right edge with no gap. It does not
+   shrink: a comparison note that wrapped to two lines under the number
+   read worse than a team name that wrapped, so the name takes the
+   squeeze instead. */
+.card-head > div { flex: 0 0 auto; text-align: right; }
+.rating { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.rating-note { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+/* The warning notes are amber, well away from the red that now means
+   negative synergy, so a warning is never mistaken for a value. */
+.thin-note { font-size: 12px; color: #7a5c00; margin: 2px 0 6px; }
+.roster-note { font-size: 12px; color: #7a5c00; margin: 0 0 6px; }
+.trades h4 { margin: 8px 0 0; }
+.trades .chips { margin-top: 4px; }
+.chip.joined { border-color: #1d7a36; color: #1d7a36; }
+.chip.left { border-color: #a03030; color: #a03030; }
+@media (max-width: 560px) {
+  /* On a narrow card the name needs the full width, so the rating sits
+     above it rather than squeezing it. */
+  .card-head { flex-wrap: wrap; }
+  .card-head > div { order: -1; }
+}
+.stat-row { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 4px; }
+.stat { font-size: 13px; }
+.stat b { font-variant-numeric: tabular-nums; }
+/* The two player counts read as one pair, so they are kept on one line
+   together: the group wraps to the next row as a unit rather than
+   leaving "contributing" stranded on a line of its own. */
+.stat-group { display: inline-flex; gap: 18px; }
+.stat-group .stat { white-space: nowrap; }
+/* The tab bar is the page's spine: one Overview tab and one per team. The
+   active tab is filled ink-on-paper, so its state never rests on colour
+   alone. */
+.tabbar {
+  display: flex;
+  gap: 4px;
+  margin: 24px 0 0;
+  padding: 8px 0 0;
+  border-bottom: 2px solid var(--ink);
+  overflow-x: auto;
+}
+/* The row scrolls by wheel or touch when it must, but never shows a
+   scrollbar: on Windows the scrollbar draws arrow buttons into the bar
+   itself, which read as mystery controls. Nine short tabs fit anyway. */
+.tabbar {
+  scrollbar-width: none;
+}
+.tabbar::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  appearance: none;
+  border: 0;
+  background: none;
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: -2px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 6px 6px 0 0;
+  border-bottom-color: transparent;
+}
+@media print {
+  .tabbar { display: none; }
+  .panel { display: block !important; }
+}
+.pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.pair-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.pair-box h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.pair-box p { margin: 0; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; background: var(--wash); }
+.chip.unknown { border-style: dashed; color: var(--muted); }
+.roster h4 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.card-chemistry { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.card-chemistry h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.team-chemistry { margin-top: 16px; }
+.team-chemistry h3 { margin: 0 0 2px; }
+.team-chemistry .lede { margin: 4px 0 0; }
+.chem-players { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+@media (min-width: 900px) { .chem-players { grid-template-columns: 1fr 1fr; } }
+.chem-player h4 { margin: 0 0 2px; font-size: 13px; }
+.chart { overflow-x: auto; }
+/* The card charts scale to their container: a fixed-width SVG would
+   overflow the card on a narrow screen. */
+.chart svg { width: 100%; height: auto; max-width: 100%; }
+/* The heatmap keeps its natural size and scrolls sideways when it does
+   not fit, because scaling it down would make the numbers unreadable. */
+.heatmap-chart svg { width: auto; height: auto; max-width: none; }
+.legend {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 2px 0 8px;
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  vertical-align: -1px;
+  margin-right: 4px;
+}
+.swatch.more { background: #4f9455; }
+.swatch.less { background: #c0564e; }
+.method-grid { display: grid; grid-template-columns: 1fr; gap: 6px 24px; }
+@media (min-width: 760px) { .method-grid { grid-template-columns: 1fr 1fr; } }
+.method-grid div { font-size: 14px; margin-bottom: 4px; }
+.method-grid + h3 { margin-top: 22px; }
+.note {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ink);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+    <header>
+      <h1>Parity synergy pre-game analysis: league 25, week 1</h1>
+      <p class="lede muted">A synergy rating for each roster, built from every game in our store and
+      the people on these rosters.</p>
+      <p class="lede muted">This is a live report: it is regenerated as games are played and as
+      rosters change.</p>
+      <p class="small muted">Players are rated on their own store history, not on their current
+      roster alone. A team's roster can change from game to game, so every number here is about
+      the people on the roster and the history they carry, never about a team as an entity.</p>
+    </header>
+<nav class="tabbar"><button type="button" class="tab" data-target="panel-overview" aria-selected="true">Overview</button><button type="button" class="tab" data-target="panel-des" aria-selected="false">Des</button><button type="button" class="tab" data-target="panel-cath" aria-selected="false">Cath</button><button type="button" class="tab" data-target="panel-noah" aria-selected="false">Noah</button><button type="button" class="tab" data-target="panel-al" aria-selected="false">Al</button><button type="button" class="tab" data-target="panel-nick" aria-selected="false">Nick</button><button type="button" class="tab" data-target="panel-gabe" aria-selected="false">Gabe</button><button type="button" class="tab" data-target="panel-heath" aria-selected="false">Heath</button><button type="button" class="tab" data-target="panel-deanna" aria-selected="false">Deanna</button></nav>
+<section class="panel" id="panel-overview">
+<div class="block">
+<h2>The teams</h2>
+<p class="lede muted">One card per roster, ordered by rating. Each card carries the sample size behind
+the number: pairings, shared points, and shared games.</p>
+<div class="cards">
+    <article class="card">
+      <div class="card-head">
+        <h3>The Empire Throws Back (Des)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+419.4</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 354 points, 24% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>7</b> pairings</span>
+        <span class="stat tabular"><b>354</b> shared points</span>
+        <span class="stat tabular"><b>25</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>7</b> of 7 players in our data</span>
+          <span class="stat tabular"><b>7</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">7 pairings, 25 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="139.81203937083396" height="24" fill="#2f7d32"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="477.812039370834" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">419.4</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Justine Price</b> with
+       <b>Colin Hale</b><br><span class="tabular">+$1,698.54</span>
+       combined excess per shared point over <span class="tabular">16</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Neena Sidhu</b> with
+       <b>Justine Price</b><br><span class="tabular">-$2,339.50</span>
+       combined excess per shared point over <span class="tabular">12</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Desmond Top: $4,444/point</span><span class="chip tabular">Benjamin Hopper: $4,220/point</span><span class="chip tabular">Justine Price: $3,795/point</span></div>
+        <h4>Roster with history in our data (7)</h4>
+        <div class="chips"><span class="chip">Benjamin Hopper</span><span class="chip">Neena Sidhu</span><span class="chip">Justine Price</span><span class="chip">Desmond Top</span><span class="chip">Colin Hale</span><span class="chip">Scott Fleischmann</span><span class="chip">Nadine Cann</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>Hold the Force, Luke (Cath)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+79.4</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 1820 points, 31% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>28</b> pairings</span>
+        <span class="stat tabular"><b>1820</b> shared points</span>
+        <span class="stat tabular"><b>86</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">28 pairings, 86 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="26.480313734937933" height="24" fill="#c5d4c4"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="364.4803137349379" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">79.4</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Jeremiah Webster</b> with
+       <b>Justin Ye</b><br><span class="tabular">+$4,061.12</span>
+       combined excess per shared point over <span class="tabular">75</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Jim Robinson</b> with
+       <b>Emma Plant</b><br><span class="tabular">-$2,931.10</span>
+       combined excess per shared point over <span class="tabular">49</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Hadrian Mertins-Kirkwood: $5,099/point</span><span class="chip tabular">Jérémie ST-Jacques Tavares: $3,994/point</span><span class="chip tabular">Jeremiah Webster: $3,720/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Jeremiah Webster</span><span class="chip">Jim Robinson</span><span class="chip">Hadrian Mertins-Kirkwood</span><span class="chip">Brian Willcott</span><span class="chip">Chun Chang</span><span class="chip">Emma Plant</span><span class="chip">Catherine Rootham</span><span class="chip">Jérémie ST-Jacques Tavares</span><span class="chip">Justin Ye</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>Disc Side of the Force (Noah)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+61.9</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 1174 points, 17% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>16</b> pairings</span>
+        <span class="stat tabular"><b>1174</b> shared points</span>
+        <span class="stat tabular"><b>72</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>8</b> of 8 players in our data</span>
+          <span class="stat tabular"><b>8</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">16 pairings, 72 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="20.633486499727628" height="24" fill="#cdd8cb"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="358.6334864997276" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">61.9</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Noah Coch-Shannon</b> with
+       <b>Simon Krol</b><br><span class="tabular">+$4,895.73</span>
+       combined excess per shared point over <span class="tabular">37</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Mehmet Karman</b> with
+       <b>An Tran</b><br><span class="tabular">-$4,417.80</span>
+       combined excess per shared point over <span class="tabular">11</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Tom Newman: $5,163/point</span><span class="chip tabular">Simon Krol: $5,147/point</span><span class="chip tabular">Ainsley Shannon: $4,186/point</span></div>
+        <h4>Roster with history in our data (8)</h4>
+        <div class="chips"><span class="chip">Tom Newman</span><span class="chip">Liam Paquette</span><span class="chip">Noah Coch-Shannon</span><span class="chip">Mehmet Karman</span><span class="chip">An Tran</span><span class="chip">Ryan Brown</span><span class="chip">Simon Krol</span><span class="chip">Ainsley Shannon</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>The Away Team (Al)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+33.1</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      
+      <div class="stat-row small">
+        <span class="stat tabular"><b>22</b> pairings</span>
+        <span class="stat tabular"><b>2405</b> shared points</span>
+        <span class="stat tabular"><b>102</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>8</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">22 pairings, 102 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="11.047776330906526" height="24" fill="#d9e0d8"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="349.0477763309065" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">33.1</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Melanie Pabstel</b> with
+       <b>Carson Weiler</b><br><span class="tabular">+$2,312.06</span>
+       combined excess per shared point over <span class="tabular">18</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Jake Swart</b> with
+       <b>Michael Colantonio</b><br><span class="tabular">-$2,854.40</span>
+       combined excess per shared point over <span class="tabular">24</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Cam Sommerville: $5,696/point</span><span class="chip tabular">Carson Weiler: $5,121/point</span><span class="chip tabular">Alessandro Colantonio: $4,058/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Cam Sommerville</span><span class="chip">Jake Swart</span><span class="chip">Andrew Anderson</span><span class="chip">Melanie Pabstel</span><span class="chip">Alessandro Colantonio</span><span class="chip">Michael Colantonio</span><span class="chip">Victoria Vale</span><span class="chip">Carson Weiler</span><span class="chip">Hannah Lewis</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>Set Phasers to Huck (Nick)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-46.6</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 1867 points, 14% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>24</b> pairings</span>
+        <span class="stat tabular"><b>1867</b> shared points</span>
+        <span class="stat tabular"><b>74</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">24 pairings, 74 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="314.4783899980712" y="12" width="15.521610001928849" height="24" fill="#e2d2d0"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="306.4783899980712" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-46.6</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Kyle Hunter</b> with
+       <b>Bryan Mendez</b><br><span class="tabular">+$3,609.52</span>
+       combined excess per shared point over <span class="tabular">33</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Adrienne Junek</b> with
+       <b>Sarah Thompson</b><br><span class="tabular">-$6,972.13</span>
+       combined excess per shared point over <span class="tabular">8</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Kyle Hunter: $5,476/point</span><span class="chip tabular">Ariel Untiveros: $5,424/point</span><span class="chip tabular">Kendall Carmichael: $4,131/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Kendall Carmichael</span><span class="chip">Ariel Untiveros</span><span class="chip">Nick Theriault</span><span class="chip">Geoff Solomon</span><span class="chip">Adrienne Junek</span><span class="chip">Kyle Hunter</span><span class="chip">Sarah Thompson</span><span class="chip">Bryan Mendez</span><span class="chip">Tiger Ye</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>Twenty Thousand Hammers to Stay Under the Salary Cap (Gabe)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-121.9</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      
+      <div class="stat-row small">
+        <span class="stat tabular"><b>30</b> pairings</span>
+        <span class="stat tabular"><b>2116</b> shared points</span>
+        <span class="stat tabular"><b>90</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>10</b> of 10 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">30 pairings, 90 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="289.35776240476736" y="12" width="40.64223759523264" height="24" fill="#d9b0ac"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="281.35776240476736" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-121.9</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>David Townsend</b> with
+       <b>Jason Traynor</b><br><span class="tabular">+$3,800.55</span>
+       combined excess per shared point over <span class="tabular">70</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Karen Kavanagh</b> with
+       <b>Jon Rowe</b><br><span class="tabular">-$3,929.41</span>
+       combined excess per shared point over <span class="tabular">25</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Jon Rowe: $5,232/point</span><span class="chip tabular">David Townsend: $4,437/point</span><span class="chip tabular">Gabe Senecal: $4,339/point</span></div>
+        <h4>Roster with history in our data (10)</h4>
+        <div class="chips"><span class="chip">Graham Brown</span><span class="chip">Karen Kavanagh</span><span class="chip">Catherine Desloges</span><span class="chip">David Townsend</span><span class="chip">Christopher LaFleur</span><span class="chip">Gabe Senecal</span><span class="chip">Jason Traynor</span><span class="chip">Jon Rowe</span><span class="chip">Brett Prairie</span><span class="chip">Aleksandra Lee</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>A Handler's Guide to the Galaxy Point (Heath)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-233.5</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 383 points, 81% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>10</b> pairings</span>
+        <span class="stat tabular"><b>383</b> shared points</span>
+        <span class="stat tabular"><b>26</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>7</b> of 7 players in our data</span>
+          <span class="stat tabular"><b>7</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">10 pairings, 26 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="252.15986595066113" y="12" width="77.84013404933886" height="24" fill="#cb7c77"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="244.15986595066113" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-233.5</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Heather Wallace</b> with
+       <b>Eric Moore</b><br><span class="tabular">+$4,100.91</span>
+       combined excess per shared point over <span class="tabular">11</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Chelsea Roesler</b> with
+       <b>Eric Moore</b><br><span class="tabular">-$3,982.06</span>
+       combined excess per shared point over <span class="tabular">15</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Mathieu Landry: $4,852/point</span><span class="chip tabular">Mark Thompson: $4,589/point</span><span class="chip tabular">Martin Cloake: $4,293/point</span></div>
+        <h4>Roster with history in our data (7)</h4>
+        <div class="chips"><span class="chip">Martin Cloake</span><span class="chip">Mark Thompson</span><span class="chip">Chelsea Roesler</span><span class="chip">Heather Wallace</span><span class="chip">Everett Bernard</span><span class="chip">Eric Moore</span><span class="chip">Mathieu Landry</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head">
+        <h3>Huck to the Future (Deanna)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-389.3</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 981 points, 37% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>18</b> pairings</span>
+        <span class="stat tabular"><b>981</b> shared points</span>
+        <span class="stat tabular"><b>57</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">18 pairings, 57 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="200.24753208655187" y="12" width="129.75246791344813" height="24" fill="#b7342d"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="192.24753208655187" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-389.3</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Deanna Shannon</b> with
+       <b>Greg Linton</b><br><span class="tabular">+$3,874.41</span>
+       combined excess per shared point over <span class="tabular">24</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Jay Thor Turner</b> with
+       <b>Alistair Campbell</b><br><span class="tabular">-$4,044.50</span>
+       combined excess per shared point over <span class="tabular">14</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Brad Sobczak: $3,982/point</span><span class="chip tabular">Alistair Campbell: $3,851/point</span><span class="chip tabular">Ben York: $3,276/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Ben York</span><span class="chip">Shubho Bo Biswas</span><span class="chip">Deanna Shannon</span><span class="chip">Sam Lanesmith</span><span class="chip">Keiran McCormick</span><span class="chip">Greg Linton</span><span class="chip">Jay Thor Turner</span><span class="chip">Alistair Campbell</span><span class="chip">Brad Sobczak</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article></div>
+</div>
+
+    <div class="block">
+      <h2>Head-to-head matchups</h2>
+      <p class="lede muted">Each row: how that team's players earn per point against each opponent,
+      compared with their usual.</p>
+      <p class="lede muted">Read a row left to right; every cell carries the number of points
+      behind it.</p>
+      <p class="legend"><span class="swatch more"></span> earn more than usual
+      <span class="swatch less"></span> earn less than usual</p>
+      <div class="chart heatmap-chart"><svg width="942" height="584" viewBox="0 0 942 584" role="img"><text x="138" y="38" font-size="11" text-anchor="end" fill="#999">vs →</text><text x="198" y="38" font-size="12" text-anchor="middle" fill="#777">vs Des</text><text x="294" y="38" font-size="12" text-anchor="middle" fill="#777">vs Cath</text><text x="390" y="38" font-size="12" text-anchor="middle" fill="#777">vs Noah</text><text x="486" y="38" font-size="12" text-anchor="middle" fill="#777">vs Al</text><text x="582" y="38" font-size="12" text-anchor="middle" fill="#777">vs Nick</text><text x="678" y="38" font-size="12" text-anchor="middle" fill="#777">vs Gabe</text><text x="774" y="38" font-size="12" text-anchor="middle" fill="#777">vs Heath</text><text x="870" y="38" font-size="12" text-anchor="middle" fill="#777">vs Deanna</text><text x="138" y="83" font-size="12" text-anchor="end" fill="#333">Des's players</text><text x="138" y="145" font-size="12" text-anchor="end" fill="#333">Cath's players</text><text x="138" y="207" font-size="12" text-anchor="end" fill="#333">Noah's players</text><text x="138" y="269" font-size="12" text-anchor="end" fill="#333">Al's players</text><text x="138" y="331" font-size="12" text-anchor="end" fill="#333">Nick's players</text><text x="138" y="393" font-size="12" text-anchor="end" fill="#333">Gabe's players</text><text x="138" y="455" font-size="12" text-anchor="end" fill="#333">Heath's players</text><text x="138" y="517" font-size="12" text-anchor="end" fill="#333">Deanna's players</text><rect x="150" y="48" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="198" y="84" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="246" y="48" width="96" height="62" fill="#b5ccb5" stroke="#ffffff" stroke-width="1"/><text x="294" y="77" font-size="14" text-anchor="middle" fill="#333333">+145</text><text x="294" y="93" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1997 points</text><rect x="342" y="48" width="96" height="62" fill="#a4c3a5" stroke="#ffffff" stroke-width="1"/><text x="390" y="77" font-size="14" text-anchor="middle" fill="#333333">+193</text><text x="390" y="93" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1753 points</text><rect x="438" y="48" width="96" height="62" fill="#cf8c86" stroke="#ffffff" stroke-width="1"/><text x="486" y="77" font-size="14" text-anchor="middle" fill="#333333">-272</text><text x="486" y="93" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2108 points</text><rect x="534" y="48" width="96" height="62" fill="#e7e8e5" stroke="#ffffff" stroke-width="1"/><text x="582" y="77" font-size="14" text-anchor="middle" fill="#333333">+2</text><text x="582" y="93" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1504 points</text><rect x="630" y="48" width="96" height="62" fill="#c9d7c9" stroke="#ffffff" stroke-width="1"/><text x="678" y="77" font-size="14" text-anchor="middle" fill="#333333">+87</text><text x="678" y="93" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1640 points</text><rect x="726" y="48" width="96" height="62" fill="#e0e4de" stroke="#ffffff" stroke-width="1"/><text x="774" y="77" font-size="14" text-anchor="middle" fill="#333333">+23</text><text x="774" y="93" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1027 points</text><rect x="822" y="48" width="96" height="62" fill="#4f9455" stroke="#ffffff" stroke-width="1"/><text x="870" y="77" font-size="14" text-anchor="middle" fill="#ffffff">+433</text><text x="870" y="93" font-size="10" text-anchor="middle" fill="#ffffff" opacity="0.6">1502 points</text><rect x="150" y="110" width="96" height="62" fill="#93ba96" stroke="#ffffff" stroke-width="1"/><text x="198" y="139" font-size="14" text-anchor="middle" fill="#333333">+239</text><text x="198" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1997 points</text><rect x="246" y="110" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="294" y="146" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="342" y="110" width="96" height="62" fill="#d9b0ac" stroke="#ffffff" stroke-width="1"/><text x="390" y="139" font-size="14" text-anchor="middle" fill="#333333">-165</text><text x="390" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4000 points</text><rect x="438" y="110" width="96" height="62" fill="#d4ddd3" stroke="#ffffff" stroke-width="1"/><text x="486" y="139" font-size="14" text-anchor="middle" fill="#333333">+57</text><text x="486" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4538 points</text><rect x="534" y="110" width="96" height="62" fill="#c4d4c3" stroke="#ffffff" stroke-width="1"/><text x="582" y="139" font-size="14" text-anchor="middle" fill="#333333">+103</text><text x="582" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4026 points</text><rect x="630" y="110" width="96" height="62" fill="#a9c5aa" stroke="#ffffff" stroke-width="1"/><text x="678" y="139" font-size="14" text-anchor="middle" fill="#333333">+180</text><text x="678" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4100 points</text><rect x="726" y="110" width="96" height="62" fill="#ca7972" stroke="#ffffff" stroke-width="1"/><text x="774" y="139" font-size="14" text-anchor="middle" fill="#333333">-329</text><text x="774" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2498 points</text><rect x="822" y="110" width="96" height="62" fill="#e2d1ce" stroke="#ffffff" stroke-width="1"/><text x="870" y="139" font-size="14" text-anchor="middle" fill="#333333">-69</text><text x="870" y="155" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3174 points</text><rect x="150" y="172" width="96" height="62" fill="#e0cac7" stroke="#ffffff" stroke-width="1"/><text x="198" y="201" font-size="14" text-anchor="middle" fill="#333333">-89</text><text x="198" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1753 points</text><rect x="246" y="172" width="96" height="62" fill="#e4d8d5" stroke="#ffffff" stroke-width="1"/><text x="294" y="201" font-size="14" text-anchor="middle" fill="#333333">-49</text><text x="294" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4000 points</text><rect x="342" y="172" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="390" y="208" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="438" y="172" width="96" height="62" fill="#dbe1da" stroke="#ffffff" stroke-width="1"/><text x="486" y="201" font-size="14" text-anchor="middle" fill="#333333">+37</text><text x="486" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3661 points</text><rect x="534" y="172" width="96" height="62" fill="#adc8ae" stroke="#ffffff" stroke-width="1"/><text x="582" y="201" font-size="14" text-anchor="middle" fill="#333333">+167</text><text x="582" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3271 points</text><rect x="630" y="172" width="96" height="62" fill="#e8e8e6" stroke="#ffffff" stroke-width="1"/><text x="678" y="201" font-size="14" text-anchor="middle" fill="#333333">+1</text><text x="678" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3290 points</text><rect x="726" y="172" width="96" height="62" fill="#d08f89" stroke="#ffffff" stroke-width="1"/><text x="774" y="201" font-size="14" text-anchor="middle" fill="#333333">-264</text><text x="774" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1871 points</text><rect x="822" y="172" width="96" height="62" fill="#7cad80" stroke="#ffffff" stroke-width="1"/><text x="870" y="201" font-size="14" text-anchor="middle" fill="#333333">+305</text><text x="870" y="217" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2672 points</text><rect x="150" y="234" width="96" height="62" fill="#cedace" stroke="#ffffff" stroke-width="1"/><text x="198" y="263" font-size="14" text-anchor="middle" fill="#333333">+73</text><text x="198" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2108 points</text><rect x="246" y="234" width="96" height="62" fill="#e2e5e0" stroke="#ffffff" stroke-width="1"/><text x="294" y="263" font-size="14" text-anchor="middle" fill="#333333">+17</text><text x="294" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4538 points</text><rect x="342" y="234" width="96" height="62" fill="#e4dbd8" stroke="#ffffff" stroke-width="1"/><text x="390" y="263" font-size="14" text-anchor="middle" fill="#333333">-39</text><text x="390" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3661 points</text><rect x="438" y="234" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="486" y="270" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="534" y="234" width="96" height="62" fill="#d7dfd6" stroke="#ffffff" stroke-width="1"/><text x="582" y="263" font-size="14" text-anchor="middle" fill="#333333">+47</text><text x="582" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3778 points</text><rect x="630" y="234" width="96" height="62" fill="#abc6ac" stroke="#ffffff" stroke-width="1"/><text x="678" y="263" font-size="14" text-anchor="middle" fill="#333333">+173</text><text x="678" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4106 points</text><rect x="726" y="234" width="96" height="62" fill="#d8afaa" stroke="#ffffff" stroke-width="1"/><text x="774" y="263" font-size="14" text-anchor="middle" fill="#333333">-170</text><text x="774" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2105 points</text><rect x="822" y="234" width="96" height="62" fill="#c8d6c8" stroke="#ffffff" stroke-width="1"/><text x="870" y="263" font-size="14" text-anchor="middle" fill="#333333">+91</text><text x="870" y="279" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3228 points</text><rect x="150" y="296" width="96" height="62" fill="#b1cab2" stroke="#ffffff" stroke-width="1"/><text x="198" y="325" font-size="14" text-anchor="middle" fill="#333333">+157</text><text x="198" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1504 points</text><rect x="246" y="296" width="96" height="62" fill="#d5a39e" stroke="#ffffff" stroke-width="1"/><text x="294" y="325" font-size="14" text-anchor="middle" fill="#333333">-205</text><text x="294" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4026 points</text><rect x="342" y="296" width="96" height="62" fill="#e0cbc8" stroke="#ffffff" stroke-width="1"/><text x="390" y="325" font-size="14" text-anchor="middle" fill="#333333">-85</text><text x="390" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3271 points</text><rect x="438" y="296" width="96" height="62" fill="#aac6ab" stroke="#ffffff" stroke-width="1"/><text x="486" y="325" font-size="14" text-anchor="middle" fill="#333333">+176</text><text x="486" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3778 points</text><rect x="534" y="296" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="582" y="332" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="630" y="296" width="96" height="62" fill="#d4ddd3" stroke="#ffffff" stroke-width="1"/><text x="678" y="325" font-size="14" text-anchor="middle" fill="#333333">+56</text><text x="678" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3467 points</text><rect x="726" y="296" width="96" height="62" fill="#88b38b" stroke="#ffffff" stroke-width="1"/><text x="774" y="325" font-size="14" text-anchor="middle" fill="#333333">+272</text><text x="774" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1774 points</text><rect x="822" y="296" width="96" height="62" fill="#dbe1da" stroke="#ffffff" stroke-width="1"/><text x="870" y="325" font-size="14" text-anchor="middle" fill="#333333">+37</text><text x="870" y="341" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2516 points</text><rect x="150" y="358" width="96" height="62" fill="#e2d1ce" stroke="#ffffff" stroke-width="1"/><text x="198" y="387" font-size="14" text-anchor="middle" fill="#333333">-69</text><text x="198" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1640 points</text><rect x="246" y="358" width="96" height="62" fill="#e6e7e4" stroke="#ffffff" stroke-width="1"/><text x="294" y="387" font-size="14" text-anchor="middle" fill="#333333">+7</text><text x="294" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4100 points</text><rect x="342" y="358" width="96" height="62" fill="#a8c5a9" stroke="#ffffff" stroke-width="1"/><text x="390" y="387" font-size="14" text-anchor="middle" fill="#333333">+182</text><text x="390" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3290 points</text><rect x="438" y="358" width="96" height="62" fill="#d9b2ae" stroke="#ffffff" stroke-width="1"/><text x="486" y="387" font-size="14" text-anchor="middle" fill="#333333">-159</text><text x="486" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">4106 points</text><rect x="534" y="358" width="96" height="62" fill="#a9c5aa" stroke="#ffffff" stroke-width="1"/><text x="582" y="387" font-size="14" text-anchor="middle" fill="#333333">+179</text><text x="582" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3467 points</text><rect x="630" y="358" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="678" y="394" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="726" y="358" width="96" height="62" fill="#dab4b0" stroke="#ffffff" stroke-width="1"/><text x="774" y="387" font-size="14" text-anchor="middle" fill="#333333">-155</text><text x="774" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1948 points</text><rect x="822" y="358" width="96" height="62" fill="#a4c2a5" stroke="#ffffff" stroke-width="1"/><text x="870" y="387" font-size="14" text-anchor="middle" fill="#333333">+193</text><text x="870" y="403" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3000 points</text><rect x="150" y="420" width="96" height="62" fill="#a1c1a2" stroke="#ffffff" stroke-width="1"/><text x="198" y="449" font-size="14" text-anchor="middle" fill="#333333">+201</text><text x="198" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1027 points</text><rect x="246" y="420" width="96" height="62" fill="#cdd9cd" stroke="#ffffff" stroke-width="1"/><text x="294" y="449" font-size="14" text-anchor="middle" fill="#333333">+76</text><text x="294" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2498 points</text><rect x="342" y="420" width="96" height="62" fill="#dfc7c4" stroke="#ffffff" stroke-width="1"/><text x="390" y="449" font-size="14" text-anchor="middle" fill="#333333">-98</text><text x="390" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1871 points</text><rect x="438" y="420" width="96" height="62" fill="#b1cab2" stroke="#ffffff" stroke-width="1"/><text x="486" y="449" font-size="14" text-anchor="middle" fill="#333333">+155</text><text x="486" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2105 points</text><rect x="534" y="420" width="96" height="62" fill="#ce8a84" stroke="#ffffff" stroke-width="1"/><text x="582" y="449" font-size="14" text-anchor="middle" fill="#333333">-280</text><text x="582" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1774 points</text><rect x="630" y="420" width="96" height="62" fill="#bcd0bc" stroke="#ffffff" stroke-width="1"/><text x="678" y="449" font-size="14" text-anchor="middle" fill="#333333">+125</text><text x="678" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1948 points</text><rect x="726" y="420" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="774" y="456" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text><rect x="822" y="420" width="96" height="62" fill="#b4cbb5" stroke="#ffffff" stroke-width="1"/><text x="870" y="449" font-size="14" text-anchor="middle" fill="#333333">+147</text><text x="870" y="465" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1577 points</text><rect x="150" y="482" width="96" height="62" fill="#e3d7d4" stroke="#ffffff" stroke-width="1"/><text x="198" y="511" font-size="14" text-anchor="middle" fill="#333333">-52</text><text x="198" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1502 points</text><rect x="246" y="482" width="96" height="62" fill="#e4d8d5" stroke="#ffffff" stroke-width="1"/><text x="294" y="511" font-size="14" text-anchor="middle" fill="#333333">-47</text><text x="294" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3174 points</text><rect x="342" y="482" width="96" height="62" fill="#cc837d" stroke="#ffffff" stroke-width="1"/><text x="390" y="511" font-size="14" text-anchor="middle" fill="#333333">-299</text><text x="390" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2672 points</text><rect x="438" y="482" width="96" height="62" fill="#78ab7c" stroke="#ffffff" stroke-width="1"/><text x="486" y="511" font-size="14" text-anchor="middle" fill="#333333">+317</text><text x="486" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3228 points</text><rect x="534" y="482" width="96" height="62" fill="#bbcfbb" stroke="#ffffff" stroke-width="1"/><text x="582" y="511" font-size="14" text-anchor="middle" fill="#333333">+127</text><text x="582" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">2516 points</text><rect x="630" y="482" width="96" height="62" fill="#c1d3c1" stroke="#ffffff" stroke-width="1"/><text x="678" y="511" font-size="14" text-anchor="middle" fill="#333333">+109</text><text x="678" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">3000 points</text><rect x="726" y="482" width="96" height="62" fill="#cb7d77" stroke="#ffffff" stroke-width="1"/><text x="774" y="511" font-size="14" text-anchor="middle" fill="#333333">-317</text><text x="774" y="527" font-size="10" text-anchor="middle" fill="#333333" opacity="0.6">1577 points</text><rect x="822" y="482" width="96" height="62" fill="#e9e9e5" stroke="#ffffff" stroke-width="1"/><text x="870" y="518" font-size="14" text-anchor="middle" fill="#aaaaaa">—</text></svg></div>
+      <p class="small muted">Read one row left to right: Des's players vs Cath's: +145 ·Des's players vs Noah's: +193 ·Des's players vs Al's: -272 …</p>
+    </div>
+
+    <div class="block">
+      <h2>How this was made</h2>
+      <div class="note">
+        <p><b>The rating</b> measures how much a roster's players earn per point when they are on a
+        line together, compared with what the same players earn per point across all their points. It
+        counts a player's whole salary, so it moves with everything they earn: the goals and assists they
+        make, the passes they complete, and the bonuses every player on a line shares. A player who earns
+        more per point with a particular teammate than alone pushes their own rating up.</p>
+        <p>Each player's excess with each teammate is averaged over their teammates, weighted by how
+        much history each pairing has. The team rating is the mean over its players, so a player counts
+        once no matter how many teammates they have, and thin pairings count for less. A pair needs at
+        least 5 shared points to count.</p>
+        <p>A positive rating means the roster earns more per point with each other than the same
+        players would alone. A rating near zero means the players neither lift each other nor
+        drag each other down, which is a real result and not a lack of one: a roster can have a lot of
+        shared history and still be flat.</p>
+        <p>A rating on little history is not a rating close to zero. The rosters with the most shared
+        history sit closest to zero and the thin ones hold the extremes in both directions, which is
+        why every card carries its sample size.</p>
+        <p><b>This is a live report.</b> Each rating covers every game in our store, so it moves as the
+        season is played. The change since the last game is the difference from the previous report's
+        figure. When a roster has changed, that comparison spans two different groups of people, and
+        the card says so.</p>
+      </div>
+      <div class="method-grid">
+        <div>Correlation with point differential: <b class="tabular">-0.187</b></div>
+        <div>Correlation with amount of shared history: <b class="tabular">-0.324</b></div>
+        <div>The median game margin was <b class="tabular">4</b> points</div>
+        <div>Games decided by 3 points or fewer: <b class="tabular">154</b> of 334</div>
+        <div>Shared games behind these rosters' ratings: <b class="tabular">25</b> to <b class="tabular">102</b></div>
+        <div>Store: <b class="tabular">334</b> games, <b class="tabular">13371</b> points, <b class="tabular">342</b> players</div>
+      </div>
+      <h3>What these numbers do not say</h3>
+      <ul class="small muted">
+        <li>A player's team is a property of a game, not of a person. Teams trade, and players change
+        teams mid-season, so no number here is a team's record or a head-to-head history between two
+        teams as entities.</li>
+        <li>Players with no history in our data may well have played in leagues our store does not
+        cover. We report that gap rather than guessing at a player's background.</li>
+        <li>Pairings and shared games are sample sizes. A rating on few pairings rests on less
+        evidence than a rating on many, and every card says which it is.</li>
+        <li>A rating is not a record of who has played well. It says how much a group of people
+        earn per point when they are on a line together, over what the same people earn alone.</li>
+      </ul>
+    </div>
+</section>
+
+    <section class="panel" id="panel-des" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>The Empire Throws Back (Des)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+419.4</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 354 points, 24% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>7</b> pairings</span>
+        <span class="stat tabular"><b>354</b> shared points</span>
+        <span class="stat tabular"><b>25</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>7</b> of 7 players in our data</span>
+          <span class="stat tabular"><b>7</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">7 pairings, 25 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="139.81203937083396" height="24" fill="#2f7d32"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="477.812039370834" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">419.4</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Justine Price</b> with
+       <b>Colin Hale</b><br><span class="tabular">+$1,698.54</span>
+       combined excess per shared point over <span class="tabular">16</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Neena Sidhu</b> with
+       <b>Justine Price</b><br><span class="tabular">-$2,339.50</span>
+       combined excess per shared point over <span class="tabular">12</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Desmond Top: $4,444/point</span><span class="chip tabular">Benjamin Hopper: $4,220/point</span><span class="chip tabular">Justine Price: $3,795/point</span></div>
+        <h4>Roster with history in our data (7)</h4>
+        <div class="chips"><span class="chip">Benjamin Hopper</span><span class="chip">Neena Sidhu</span><span class="chip">Justine Price</span><span class="chip">Desmond Top</span><span class="chip">Colin Hale</span><span class="chip">Scott Fleischmann</span><span class="chip">Nadine Cann</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="100" viewBox="0 0 460 100" role="img"><text x="0" y="16" font-size="13" font-weight="600">Benjamin Hopper</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Justine Price</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="50.04789272030627" height="11" fill="#87b087"/><text x="352" y="57" font-size="11">$168.69 (198)</text><text x="142" y="82" font-size="11" text-anchor="end">Desmond Top</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="150" y="75" width="95" height="11" fill="#b3261e"/><text x="352" y="83" font-size="11">-$320.20 (15)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="100" viewBox="0 0 460 100" role="img"><text x="0" y="16" font-size="13" font-weight="600">Neena Sidhu</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Desmond Top</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="14.942440825476359" height="11" fill="#cbd7ca"/><text x="352" y="57" font-size="11">$183.95 (29)</text><text x="142" y="82" font-size="11" text-anchor="end">Justine Price</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="150" y="75" width="95" height="11" fill="#b3261e"/><text x="352" y="83" font-size="11">-$1,169.50 (12)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">Justine Price</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Benjamin Hopper</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="47.062433627225815" height="11" fill="#8cb38d"/><text x="352" y="57" font-size="11">$1,013.08 (198)</text><text x="142" y="82" font-size="11" text-anchor="end">Neena Sidhu</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="190.6479217603912" y="75" width="54.3520782396088" height="11" fill="#ca7974"/><text x="352" y="83" font-size="11">-$1,170 (12)</text><text x="142" y="108" font-size="11" text-anchor="end">Colin Hale</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="150" y="101" width="95" height="11" fill="#b3261e"/><text x="352" y="109" font-size="11">-$2,045 (16)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Desmond Top</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Benjamin Hopper</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="42.466529475850386" height="11" fill="#95b896"/><text x="352" y="57" font-size="11">$589.53 (15)</text><text x="142" y="82" font-size="11" text-anchor="end">Neena Sidhu</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="28.887543880886135" height="11" fill="#b0c7af"/><text x="352" y="83" font-size="11">$401.02 (29)</text><text x="142" y="108" font-size="11" text-anchor="end">Scott Fleischmann</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="242.04454666505265" y="101" width="2.955453334947353" height="11" fill="#e6e2e0"/><text x="352" y="109" font-size="11">-$41.03 (72)</text><text x="142" y="134" font-size="11" text-anchor="end">Nadine Cann</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="150" y="127" width="95" height="11" fill="#b3261e"/><text x="352" y="135" font-size="11">-$1,318.81 (12)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Colin Hale</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Justine Price</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$3,743.54 (16)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Scott Fleischmann</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Desmond Top</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="150" y="49" width="95" height="11" fill="#b3261e"/><text x="352" y="57" font-size="11">-$12.76 (72)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Nadine Cann</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Desmond Top</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$171.17 (12)</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-cath" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>Hold the Force, Luke (Cath)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+79.4</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 1820 points, 31% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>28</b> pairings</span>
+        <span class="stat tabular"><b>1820</b> shared points</span>
+        <span class="stat tabular"><b>86</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">28 pairings, 86 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="26.480313734937933" height="24" fill="#c5d4c4"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="364.4803137349379" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">79.4</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Jeremiah Webster</b> with
+       <b>Justin Ye</b><br><span class="tabular">+$4,061.12</span>
+       combined excess per shared point over <span class="tabular">75</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Jim Robinson</b> with
+       <b>Emma Plant</b><br><span class="tabular">-$2,931.10</span>
+       combined excess per shared point over <span class="tabular">49</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Hadrian Mertins-Kirkwood: $5,099/point</span><span class="chip tabular">Jérémie ST-Jacques Tavares: $3,994/point</span><span class="chip tabular">Jeremiah Webster: $3,720/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Jeremiah Webster</span><span class="chip">Jim Robinson</span><span class="chip">Hadrian Mertins-Kirkwood</span><span class="chip">Brian Willcott</span><span class="chip">Chun Chang</span><span class="chip">Emma Plant</span><span class="chip">Catherine Rootham</span><span class="chip">Jérémie ST-Jacques Tavares</span><span class="chip">Justin Ye</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jeremiah Webster</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Justin Ye</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$2,546.27 (75)</text><text x="142" y="82" font-size="11" text-anchor="end">Catherine Rootham</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="74.44323984782005" height="11" fill="#579459"/><text x="352" y="83" font-size="11">$1,995.29 (51)</text><text x="142" y="108" font-size="11" text-anchor="end">Brian Willcott</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="22.46727355786904" height="11" fill="#bccfbb"/><text x="352" y="109" font-size="11">$602.19 (31)</text><text x="142" y="134" font-size="11" text-anchor="end">Emma Plant</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="17.40393878930717" height="11" fill="#c6d4c5"/><text x="352" y="135" font-size="11">$466.48 (99)</text><text x="142" y="160" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="13.823741696050325" height="11" fill="#cdd8cc"/><text x="352" y="161" font-size="11">$370.52 (77)</text><text x="142" y="186" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="245" y="179" width="1.361336652453743" height="11" fill="#e5e6e3"/><text x="352" y="187" font-size="11">$36.49 (109)</text><text x="142" y="212" font-size="11" text-anchor="end">Hadrian Mertins-Kirkwood</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="233.49541752314124" y="205" width="11.504582476858769" height="11" fill="#e2d1ce"/><text x="352" y="213" font-size="11">-$308.36 (108)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jim Robinson</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="46.92842796662814" height="11" fill="#8db38d"/><text x="352" y="57" font-size="11">$828.23 (49)</text><text x="142" y="82" font-size="11" text-anchor="end">Catherine Rootham</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="4.11386362237661" height="11" fill="#e0e3de"/><text x="352" y="83" font-size="11">$72.61 (58)</text><text x="142" y="108" font-size="11" text-anchor="end">Jérémie ST-Jacques Tavares</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="231.05239296660795" y="101" width="13.947607033392055" height="11" fill="#e0ccc9"/><text x="352" y="109" font-size="11">-$246.16 (86)</text><text x="142" y="134" font-size="11" text-anchor="end">Hadrian Mertins-Kirkwood</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="228.08099705834633" y="127" width="16.91900294165368" height="11" fill="#dfc5c2"/><text x="352" y="135" font-size="11">-$298.60 (100)</text><text x="142" y="160" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="207.7117121151825" y="153" width="37.2882878848175" height="11" fill="#d39c97"/><text x="352" y="161" font-size="11">-$658.10 (109)</text><text x="142" y="186" font-size="11" text-anchor="end">Emma Plant</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="166.46530646796697" y="179" width="78.53469353203305" height="11" fill="#bc4841"/><text x="352" y="187" font-size="11">-$1,386.05 (49)</text><text x="142" y="212" font-size="11" text-anchor="end">Brian Willcott</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="150" y="205" width="95" height="11" fill="#b3261e"/><text x="352" y="213" font-size="11">-$1,676.65 (46)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Hadrian Mertins-Kirkwood</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Justin Ye</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="18.46310910529034" height="11" fill="#c4d3c3"/><text x="352" y="57" font-size="11">$206.75 (36)</text><text x="142" y="82" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="10.082669346984666" height="11" fill="#d4ddd3"/><text x="352" y="83" font-size="11">$112.91 (111)</text><text x="142" y="108" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="224.18678143803126" y="101" width="20.813218561968732" height="11" fill="#dcbdba"/><text x="352" y="109" font-size="11">-$233.07 (108)</text><text x="142" y="134" font-size="11" text-anchor="end">Brian Willcott</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="192.38408697061502" y="127" width="52.61591302938499" height="11" fill="#cb7d77"/><text x="352" y="135" font-size="11">-$589.19 (52)</text><text x="142" y="160" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="150" y="153" width="95" height="11" fill="#b3261e"/><text x="352" y="161" font-size="11">-$1,063.81 (100)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Brian Willcott</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jérémie ST-Jacques Tavares</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="37.68374243651783" height="11" fill="#9fbe9f"/><text x="352" y="57" font-size="11">$287.42 (78)</text><text x="142" y="82" font-size="11" text-anchor="end">Emma Plant</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="239.8725893111301" y="75" width="5.127410688869913" height="11" fill="#e5dedb"/><text x="352" y="83" font-size="11">-$39.11 (64)</text><text x="142" y="108" font-size="11" text-anchor="end">Hadrian Mertins-Kirkwood</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="233.09634544220367" y="101" width="11.903654557796328" height="11" fill="#e1d0cd"/><text x="352" y="109" font-size="11">-$90.79 (52)</text><text x="142" y="134" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="187.46726444634214" y="127" width="57.53273555365785" height="11" fill="#c8736d"/><text x="352" y="135" font-size="11">-$438.80 (31)</text><text x="142" y="160" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="168.71677578517887" y="153" width="76.28322421482115" height="11" fill="#bd4c45"/><text x="352" y="161" font-size="11">-$581.82 (30)</text><text x="142" y="186" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$724.57 (46)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="256" viewBox="0 0 460 256" role="img"><text x="0" y="16" font-size="13" font-weight="600">Chun Chang</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Catherine Rootham</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="28.586358508053788" height="11" fill="#b0c8b0"/><text x="352" y="57" font-size="11">$452.17 (54)</text><text x="142" y="82" font-size="11" text-anchor="end">Jérémie ST-Jacques Tavares</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="8.252433952180665" height="11" fill="#d8dfd6"/><text x="352" y="83" font-size="11">$130.54 (171)</text><text x="142" y="108" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="7.369662459402511" height="11" fill="#dae0d8"/><text x="352" y="109" font-size="11">$116.57 (49)</text><text x="142" y="134" font-size="11" text-anchor="end">Hadrian Mertins-Kirkwood</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="6.753618874352198" height="11" fill="#dbe0d9"/><text x="352" y="135" font-size="11">$106.83 (111)</text><text x="142" y="160" font-size="11" text-anchor="end">Brian Willcott</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="238.11290285103513" y="153" width="6.887097148964855" height="11" fill="#e4dad8"/><text x="352" y="161" font-size="11">-$108.94 (30)</text><text x="142" y="186" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="221.81527432300024" y="179" width="23.18472567699976" height="11" fill="#dbb9b5"/><text x="352" y="187" font-size="11">-$366.73 (77)</text><text x="142" y="212" font-size="11" text-anchor="end">Justin Ye</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="178.05388386736993" y="205" width="66.94611613263007" height="11" fill="#c35f59"/><text x="352" y="213" font-size="11">-$1,058.94 (25)</text><text x="142" y="238" font-size="11" text-anchor="end">Emma Plant</text><line x1="245" y1="229" x2="245" y2="243" stroke="#999" stroke-width="1"/><rect x="150" y="231" width="95" height="11" fill="#b3261e"/><text x="352" y="239" font-size="11">-$1,502.69 (16)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Emma Plant</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Catherine Rootham</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="73.64276061495539" height="11" fill="#59955a"/><text x="352" y="57" font-size="11">$1,197.70 (38)</text><text x="142" y="82" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="26.718663721700704" height="11" fill="#b4cab3"/><text x="352" y="83" font-size="11">$434.54 (16)</text><text x="142" y="108" font-size="11" text-anchor="end">Brian Willcott</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="8.464785512147975" height="11" fill="#d8ded6"/><text x="352" y="109" font-size="11">$137.67 (64)</text><text x="142" y="134" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="206.815985643291" y="127" width="38.18401435670901" height="11" fill="#d39a96"/><text x="352" y="135" font-size="11">-$621.01 (99)</text><text x="142" y="160" font-size="11" text-anchor="end">Jérémie ST-Jacques Tavares</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="172.1101325234677" y="153" width="72.8898674765323" height="11" fill="#bf534d"/><text x="352" y="161" font-size="11">-$1,185.46 (25)</text><text x="142" y="186" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$1,545.05 (49)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Catherine Rootham</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,040.29 (58)</text><text x="142" y="82" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="93.59530588918713" height="11" fill="#327f35"/><text x="352" y="83" font-size="11">$1,024.91 (51)</text><text x="142" y="108" font-size="11" text-anchor="end">Emma Plant</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="64.38026816516697" height="11" fill="#6b9f6c"/><text x="352" y="109" font-size="11">$704.99 (38)</text><text x="142" y="134" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="42.6627096563434" height="11" fill="#95b895"/><text x="352" y="135" font-size="11">$467.18 (54)</text><text x="142" y="160" font-size="11" text-anchor="end">Jérémie ST-Jacques Tavares</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="3.1700520304860826" height="11" fill="#e2e4e0"/><text x="352" y="161" font-size="11">$34.71 (85)</text><text x="142" y="186" font-size="11" text-anchor="end">Justin Ye</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="245" y="179" width="0.7690214374782516" height="11" fill="#e7e7e5"/><text x="352" y="187" font-size="11">$8.42 (66)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jérémie ST-Jacques Tavares</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Emma Plant</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,145.63 (25)</text><text x="142" y="82" font-size="11" text-anchor="end">Justin Ye</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="48.615965366136976" height="11" fill="#89b18a"/><text x="352" y="83" font-size="11">$586.27 (31)</text><text x="142" y="108" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="39.01891252955086" height="11" fill="#9cbc9c"/><text x="352" y="109" font-size="11">$470.54 (171)</text><text x="142" y="134" font-size="11" text-anchor="end">Catherine Rootham</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="37.050640223356105" height="11" fill="#a0bea0"/><text x="352" y="135" font-size="11">$446.80 (85)</text><text x="142" y="160" font-size="11" text-anchor="end">Jim Robinson</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="16.376317892893812" height="11" fill="#c8d6c7"/><text x="352" y="161" font-size="11">$197.49 (86)</text><text x="142" y="186" font-size="11" text-anchor="end">Brian Willcott</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="209.32001622672652" y="179" width="35.67998377327347" height="11" fill="#d49f9b"/><text x="352" y="187" font-size="11">-$430.27 (78)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Justin Ye</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jeremiah Webster</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,514.85 (75)</text><text x="142" y="82" font-size="11" text-anchor="end">Hadrian Mertins-Kirkwood</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="48.348836433953416" height="11" fill="#8ab28a"/><text x="352" y="83" font-size="11">$770.96 (36)</text><text x="142" y="108" font-size="11" text-anchor="end">Chun Chang</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="43.157631526305245" height="11" fill="#94b794"/><text x="352" y="109" font-size="11">$688.18 (25)</text><text x="142" y="134" font-size="11" text-anchor="end">Catherine Rootham</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="29.265853170634085" height="11" fill="#afc7af"/><text x="352" y="135" font-size="11">$466.67 (66)</text><text x="142" y="160" font-size="11" text-anchor="end">Jérémie ST-Jacques Tavares</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="194.25065658292948" y="153" width="50.74934341707052" height="11" fill="#cc807b"/><text x="352" y="161" font-size="11">-$809.24 (31)</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-noah" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>Disc Side of the Force (Noah)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+61.9</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 1174 points, 17% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>16</b> pairings</span>
+        <span class="stat tabular"><b>1174</b> shared points</span>
+        <span class="stat tabular"><b>72</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>8</b> of 8 players in our data</span>
+          <span class="stat tabular"><b>8</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">16 pairings, 72 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="20.633486499727628" height="24" fill="#cdd8cb"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="358.6334864997276" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">61.9</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Noah Coch-Shannon</b> with
+       <b>Simon Krol</b><br><span class="tabular">+$4,895.73</span>
+       combined excess per shared point over <span class="tabular">37</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Mehmet Karman</b> with
+       <b>An Tran</b><br><span class="tabular">-$4,417.80</span>
+       combined excess per shared point over <span class="tabular">11</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Tom Newman: $5,163/point</span><span class="chip tabular">Simon Krol: $5,147/point</span><span class="chip tabular">Ainsley Shannon: $4,186/point</span></div>
+        <h4>Roster with history in our data (8)</h4>
+        <div class="chips"><span class="chip">Tom Newman</span><span class="chip">Liam Paquette</span><span class="chip">Noah Coch-Shannon</span><span class="chip">Mehmet Karman</span><span class="chip">An Tran</span><span class="chip">Ryan Brown</span><span class="chip">Simon Krol</span><span class="chip">Ainsley Shannon</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Tom Newman</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Liam Paquette</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$915.88 (38)</text><text x="142" y="82" font-size="11" text-anchor="end">Noah Coch-Shannon</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="91.94043517302032" height="11" fill="#358038"/><text x="352" y="83" font-size="11">$886.38 (91)</text><text x="142" y="108" font-size="11" text-anchor="end">An Tran</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="4.472566767351957" height="11" fill="#dfe3de"/><text x="352" y="109" font-size="11">$43.12 (97)</text><text x="142" y="134" font-size="11" text-anchor="end">Ryan Brown</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="182.6332817164377" y="127" width="62.36671828356232" height="11" fill="#c56963"/><text x="352" y="135" font-size="11">-$601.27 (89)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Liam Paquette</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Mehmet Karman</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="26.284572886730732" height="11" fill="#b5cab4"/><text x="352" y="57" font-size="11">$277.25 (45)</text><text x="142" y="82" font-size="11" text-anchor="end">Ryan Brown</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="16.578382257173992" height="11" fill="#c8d5c7"/><text x="352" y="83" font-size="11">$174.87 (84)</text><text x="142" y="108" font-size="11" text-anchor="end">Tom Newman</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="218.80936601922505" y="101" width="26.19063398077495" height="11" fill="#d9b3af"/><text x="352" y="109" font-size="11">-$276.26 (38)</text><text x="142" y="134" font-size="11" text-anchor="end">Noah Coch-Shannon</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="150" y="127" width="95" height="11" fill="#b3261e"/><text x="352" y="135" font-size="11">-$1,002.06 (87)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Noah Coch-Shannon</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Simon Krol</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,975.11 (37)</text><text x="142" y="82" font-size="11" text-anchor="end">Mehmet Karman</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="39.66339403999989" height="11" fill="#9bbb9b"/><text x="352" y="83" font-size="11">$824.63 (81)</text><text x="142" y="108" font-size="11" text-anchor="end">Ryan Brown</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="8.623987221667734" height="11" fill="#d7ded6"/><text x="352" y="109" font-size="11">$179.30 (173)</text><text x="142" y="134" font-size="11" text-anchor="end">Liam Paquette</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="7.730787743486698" height="11" fill="#d9dfd7"/><text x="352" y="135" font-size="11">$160.73 (87)</text><text x="142" y="160" font-size="11" text-anchor="end">Tom Newman</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="235.89599069817965" y="153" width="9.104009301820362" height="11" fill="#e3d5d3"/><text x="352" y="161" font-size="11">-$189.28 (91)</text><text x="142" y="186" font-size="11" text-anchor="end">An Tran</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="198.08656827860491" y="179" width="46.913431721395085" height="11" fill="#ce8883"/><text x="352" y="187" font-size="11">-$975.36 (209)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Mehmet Karman</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Simon Krol</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="37.00326490431075" height="11" fill="#a0bea0"/><text x="352" y="57" font-size="11">$1,216.85 (22)</text><text x="142" y="82" font-size="11" text-anchor="end">Noah Coch-Shannon</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="34.74220452038972" height="11" fill="#a4c1a4"/><text x="352" y="83" font-size="11">$1,142.49 (81)</text><text x="142" y="108" font-size="11" text-anchor="end">Liam Paquette</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="24.455659619049335" height="11" fill="#b8ccb8"/><text x="352" y="109" font-size="11">$804.22 (45)</text><text x="142" y="134" font-size="11" text-anchor="end">Ainsley Shannon</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="236.97098679974866" y="127" width="8.029013200251333" height="11" fill="#e4d8d5"/><text x="352" y="135" font-size="11">-$264.03 (63)</text><text x="142" y="160" font-size="11" text-anchor="end">Ryan Brown</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="193.9656464260431" y="153" width="51.034353573956906" height="11" fill="#cc807b"/><text x="352" y="161" font-size="11">-$1,678.26 (26)</text><text x="142" y="186" font-size="11" text-anchor="end">An Tran</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$3,124.06 (11)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">An Tran</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Tom Newman</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="23.679394427655588" height="11" fill="#bacdb9"/><text x="352" y="57" font-size="11">$322.47 (97)</text><text x="142" y="82" font-size="11" text-anchor="end">Noah Coch-Shannon</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="203.57967807819492" y="75" width="41.42032192180509" height="11" fill="#d1938f"/><text x="352" y="83" font-size="11">-$564.08 (209)</text><text x="142" y="108" font-size="11" text-anchor="end">Mehmet Karman</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="150" y="101" width="95" height="11" fill="#b3261e"/><text x="352" y="109" font-size="11">-$1,293.74 (11)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Ryan Brown</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Simon Krol</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,830.46 (21)</text><text x="142" y="82" font-size="11" text-anchor="end">Noah Coch-Shannon</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="31.05058030326404" height="11" fill="#acc5ab"/><text x="352" y="83" font-size="11">$598.28 (173)</text><text x="142" y="108" font-size="11" text-anchor="end">Liam Paquette</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="26.72740524781341" height="11" fill="#b4cab3"/><text x="352" y="109" font-size="11">$514.98 (84)</text><text x="142" y="134" font-size="11" text-anchor="end">Mehmet Karman</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="24.80256007728537" height="11" fill="#b8ccb7"/><text x="352" y="135" font-size="11">$477.90 (26)</text><text x="142" y="160" font-size="11" text-anchor="end">Tom Newman</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="215.11068385867745" y="153" width="29.889316141322556" height="11" fill="#d7aba7"/><text x="352" y="161" font-size="11">-$575.91 (89)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">Simon Krol</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Noah Coch-Shannon</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$2,920.61 (37)</text><text x="142" y="82" font-size="11" text-anchor="end">Mehmet Karman</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="8.526652786342007" height="11" fill="#d7ded6"/><text x="352" y="83" font-size="11">$262.14 (22)</text><text x="142" y="108" font-size="11" text-anchor="end">Ryan Brown</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="229.3775186984859" y="101" width="15.622481301514101" height="11" fill="#dfc8c5"/><text x="352" y="109" font-size="11">-$480.29 (21)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Ainsley Shannon</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Mehmet Karman</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="150" y="49" width="95" height="11" fill="#b3261e"/><text x="352" y="57" font-size="11">-$820.82 (63)</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-al" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>The Away Team (Al)</h3>
+        <div>
+          <div class="rating tabular" style="color: #2f7d32">+33.1</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      
+      <div class="stat-row small">
+        <span class="stat tabular"><b>22</b> pairings</span>
+        <span class="stat tabular"><b>2405</b> shared points</span>
+        <span class="stat tabular"><b>102</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>8</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">22 pairings, 102 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="330" y="12" width="11.047776330906526" height="24" fill="#d9e0d8"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="349.0477763309065" y="29" font-size="13" font-weight="600" text-anchor="start" fill="#333">33.1</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Melanie Pabstel</b> with
+       <b>Carson Weiler</b><br><span class="tabular">+$2,312.06</span>
+       combined excess per shared point over <span class="tabular">18</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Jake Swart</b> with
+       <b>Michael Colantonio</b><br><span class="tabular">-$2,854.40</span>
+       combined excess per shared point over <span class="tabular">24</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Cam Sommerville: $5,696/point</span><span class="chip tabular">Carson Weiler: $5,121/point</span><span class="chip tabular">Alessandro Colantonio: $4,058/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Cam Sommerville</span><span class="chip">Jake Swart</span><span class="chip">Andrew Anderson</span><span class="chip">Melanie Pabstel</span><span class="chip">Alessandro Colantonio</span><span class="chip">Michael Colantonio</span><span class="chip">Victoria Vale</span><span class="chip">Carson Weiler</span><span class="chip">Hannah Lewis</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Cam Sommerville</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,384.99 (68)</text><text x="142" y="82" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="19.335509028368264" height="11" fill="#c2d2c1"/><text x="352" y="83" font-size="11">$281.89 (45)</text><text x="142" y="108" font-size="11" text-anchor="end">Andrew Anderson</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="17.211255456556085" height="11" fill="#c6d5c5"/><text x="352" y="109" font-size="11">$250.92 (47)</text><text x="142" y="134" font-size="11" text-anchor="end">Alessandro Colantonio</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="184.63204706855737" y="127" width="60.36795293144263" height="11" fill="#c66d67"/><text x="352" y="135" font-size="11">-$880.10 (19)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jake Swart</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Melanie Pabstel</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,331.63 (106)</text><text x="142" y="82" font-size="11" text-anchor="end">Andrew Anderson</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="27.764757603189818" height="11" fill="#b2c9b1"/><text x="352" y="83" font-size="11">$389.18 (129)</text><text x="142" y="108" font-size="11" text-anchor="end">Cam Sommerville</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="16.35438648276202" height="11" fill="#c8d6c7"/><text x="352" y="109" font-size="11">$229.24 (68)</text><text x="142" y="134" font-size="11" text-anchor="end">Victoria Vale</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="223.06092075180382" y="127" width="21.939079248196187" height="11" fill="#dcbbb8"/><text x="352" y="135" font-size="11">-$307.52 (88)</text><text x="142" y="160" font-size="11" text-anchor="end">Alessandro Colantonio</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="221.5746446846205" y="153" width="23.42535531537951" height="11" fill="#dbb8b5"/><text x="352" y="161" font-size="11">-$328.36 (48)</text><text x="142" y="186" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="188.87657120658773" y="179" width="56.12342879341228" height="11" fill="#c97570"/><text x="352" y="187" font-size="11">-$786.69 (24)</text><text x="142" y="212" font-size="11" text-anchor="end">Carson Weiler</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="170.77897438853213" y="205" width="74.22102561146787" height="11" fill="#bf504a"/><text x="352" y="213" font-size="11">-$1,040.37 (51)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Andrew Anderson</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="21.23225007642903" height="11" fill="#bfd0be"/><text x="352" y="57" font-size="11">$298.76 (129)</text><text x="142" y="82" font-size="11" text-anchor="end">Alessandro Colantonio</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="12.43523138628765" height="11" fill="#d0dace"/><text x="352" y="83" font-size="11">$174.98 (109)</text><text x="142" y="108" font-size="11" text-anchor="end">Melanie Pabstel</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="214.65690259948096" y="101" width="30.34309740051904" height="11" fill="#d7aaa6"/><text x="352" y="109" font-size="11">-$426.96 (77)</text><text x="142" y="134" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="204.67426752363735" y="127" width="40.32573247636264" height="11" fill="#d29691"/><text x="352" y="135" font-size="11">-$567.42 (76)</text><text x="142" y="160" font-size="11" text-anchor="end">Victoria Vale</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="201.09186272208035" y="153" width="43.90813727791964" height="11" fill="#d08e8a"/><text x="352" y="161" font-size="11">-$617.83 (71)</text><text x="142" y="186" font-size="11" text-anchor="end">Cam Sommerville</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$1,336.74 (47)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Melanie Pabstel</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Carson Weiler</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,238.19 (18)</text><text x="142" y="82" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="33.07326576297293" height="11" fill="#a8c3a7"/><text x="352" y="83" font-size="11">$431.06 (106)</text><text x="142" y="108" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="7.018211708038277" height="11" fill="#dae0d9"/><text x="352" y="109" font-size="11">$91.47 (149)</text><text x="142" y="134" font-size="11" text-anchor="end">Alessandro Colantonio</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="0.1630797202981806" height="11" fill="#e8e8e6"/><text x="352" y="135" font-size="11">$2.13 (614)</text><text x="142" y="160" font-size="11" text-anchor="end">Victoria Vale</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="219.9398790993395" y="153" width="25.060120900660518" height="11" fill="#dab5b1"/><text x="352" y="161" font-size="11">-$326.62 (27)</text><text x="142" y="186" font-size="11" text-anchor="end">Andrew Anderson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="215.08691486405573" y="179" width="29.91308513594427" height="11" fill="#d7aba7"/><text x="352" y="187" font-size="11">-$389.87 (77)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Alessandro Colantonio</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Andrew Anderson</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="73.3757800907168" height="11" fill="#59955b"/><text x="352" y="57" font-size="11">$1,001.97 (109)</text><text x="142" y="82" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="43.377611264878304" height="11" fill="#94b794"/><text x="352" y="83" font-size="11">$592.33 (380)</text><text x="142" y="108" font-size="11" text-anchor="end">Victoria Vale</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="34.461534729432714" height="11" fill="#a5c1a5"/><text x="352" y="109" font-size="11">$470.58 (177)</text><text x="142" y="134" font-size="11" text-anchor="end">Melanie Pabstel</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="242.50634927365792" y="127" width="2.493650726342072" height="11" fill="#e7e3e1"/><text x="352" y="135" font-size="11">-$34.05 (614)</text><text x="142" y="160" font-size="11" text-anchor="end">Cam Sommerville</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="217.65109817829745" y="153" width="27.34890182170255" height="11" fill="#d9b0ac"/><text x="352" y="161" font-size="11">-$373.46 (19)</text><text x="142" y="186" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$1,297.25 (48)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Michael Colantonio</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Melanie Pabstel</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="18.660169391239673" height="11" fill="#c4d3c3"/><text x="352" y="57" font-size="11">$406.15 (149)</text><text x="142" y="82" font-size="11" text-anchor="end">Carson Weiler</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="18.0171407507526" height="11" fill="#c5d4c4"/><text x="352" y="83" font-size="11">$392.15 (41)</text><text x="142" y="108" font-size="11" text-anchor="end">Alessandro Colantonio</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="16.526448362720416" height="11" fill="#c8d5c7"/><text x="352" y="109" font-size="11">$359.70 (380)</text><text x="142" y="134" font-size="11" text-anchor="end">Victoria Vale</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="241.16544817841125" y="127" width="3.834551821588742" height="11" fill="#e6e0de"/><text x="352" y="135" font-size="11">-$83.46 (41)</text><text x="142" y="160" font-size="11" text-anchor="end">Cam Sommerville</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="230.59445843828715" y="153" width="14.405541561712843" height="11" fill="#e0cbc8"/><text x="352" y="161" font-size="11">-$313.54 (45)</text><text x="142" y="186" font-size="11" text-anchor="end">Andrew Anderson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="158.2115869017632" y="179" width="86.78841309823679" height="11" fill="#b8372f"/><text x="352" y="187" font-size="11">-$1,888.98 (76)</text><text x="142" y="212" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="150" y="205" width="95" height="11" fill="#b3261e"/><text x="352" y="213" font-size="11">-$2,067.71 (24)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Victoria Vale</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,040.49 (41)</text><text x="142" y="82" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="55.472559385107644" height="11" fill="#7caa7d"/><text x="352" y="83" font-size="11">$607.57 (88)</text><text x="142" y="108" font-size="11" text-anchor="end">Alessandro Colantonio</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="24.909327073902993" height="11" fill="#b7ccb7"/><text x="352" y="109" font-size="11">$272.82 (177)</text><text x="142" y="134" font-size="11" text-anchor="end">Andrew Anderson</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="237.78224244083776" y="127" width="7.217757559162233" height="11" fill="#e4d9d7"/><text x="352" y="135" font-size="11">-$79.05 (71)</text><text x="142" y="160" font-size="11" text-anchor="end">Melanie Pabstel</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="225.23227205921188" y="153" width="19.767727940788117" height="11" fill="#ddc0bc"/><text x="352" y="161" font-size="11">-$216.51 (27)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">Carson Weiler</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Michael Colantonio</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="80.53510911697718" height="11" fill="#4b8d4d"/><text x="352" y="57" font-size="11">$1,257.47 (41)</text><text x="142" y="82" font-size="11" text-anchor="end">Melanie Pabstel</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="68.77610475907115" height="11" fill="#629b64"/><text x="352" y="83" font-size="11">$1,073.87 (18)</text><text x="142" y="108" font-size="11" text-anchor="end">Jake Swart</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="150" y="101" width="95" height="11" fill="#b3261e"/><text x="352" y="109" font-size="11">-$1,483.32 (51)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Hannah Lewis</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="0" y="61" font-size="11" fill="#555">never shared a qualifying line with a teammate on this roster</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-nick" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>Set Phasers to Huck (Nick)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-46.6</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 1867 points, 14% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>24</b> pairings</span>
+        <span class="stat tabular"><b>1867</b> shared points</span>
+        <span class="stat tabular"><b>74</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">24 pairings, 74 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="314.4783899980712" y="12" width="15.521610001928849" height="24" fill="#e2d2d0"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="306.4783899980712" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-46.6</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Kyle Hunter</b> with
+       <b>Bryan Mendez</b><br><span class="tabular">+$3,609.52</span>
+       combined excess per shared point over <span class="tabular">33</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Adrienne Junek</b> with
+       <b>Sarah Thompson</b><br><span class="tabular">-$6,972.13</span>
+       combined excess per shared point over <span class="tabular">8</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Kyle Hunter: $5,476/point</span><span class="chip tabular">Ariel Untiveros: $5,424/point</span><span class="chip tabular">Kendall Carmichael: $4,131/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Kendall Carmichael</span><span class="chip">Ariel Untiveros</span><span class="chip">Nick Theriault</span><span class="chip">Geoff Solomon</span><span class="chip">Adrienne Junek</span><span class="chip">Kyle Hunter</span><span class="chip">Sarah Thompson</span><span class="chip">Bryan Mendez</span><span class="chip">Tiger Ye</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="256" viewBox="0 0 460 256" role="img"><text x="0" y="16" font-size="13" font-weight="600">Kendall Carmichael</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Bryan Mendez</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,594.40 (31)</text><text x="142" y="82" font-size="11" text-anchor="end">Sarah Thompson</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="74.26319632265195" height="11" fill="#579459"/><text x="352" y="83" font-size="11">$1,246.37 (45)</text><text x="142" y="108" font-size="11" text-anchor="end">Nick Theriault</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="56.07148640250681" height="11" fill="#7ba97c"/><text x="352" y="109" font-size="11">$941.06 (69)</text><text x="142" y="134" font-size="11" text-anchor="end">Kyle Hunter</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="28.678101595556647" height="11" fill="#b0c8b0"/><text x="352" y="135" font-size="11">$481.31 (173)</text><text x="142" y="160" font-size="11" text-anchor="end">Adrienne Junek</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="11.694798611893066" height="11" fill="#d1dbd0"/><text x="352" y="161" font-size="11">$196.28 (177)</text><text x="142" y="186" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="245" y="179" width="8.846142000004292" height="11" fill="#d7ded5"/><text x="352" y="187" font-size="11">$148.47 (159)</text><text x="142" y="212" font-size="11" text-anchor="end">Tiger Ye</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="243.7476380196229" y="205" width="1.2523619803770902" height="11" fill="#e7e5e3"/><text x="352" y="213" font-size="11">-$21.02 (77)</text><text x="142" y="238" font-size="11" text-anchor="end">Ariel Untiveros</text><line x1="245" y1="229" x2="245" y2="243" stroke="#999" stroke-width="1"/><rect x="232.9142549544041" y="231" width="12.08574504559589" height="11" fill="#e1cfcd"/><text x="352" y="239" font-size="11">-$202.84 (21)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Ariel Untiveros</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="150" y="49" width="95" height="11" fill="#b3261e"/><text x="352" y="57" font-size="11">-$1,519.48 (21)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Nick Theriault</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Adrienne Junek</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="8.100204497828281" height="11" fill="#d8dfd7"/><text x="352" y="57" font-size="11">$234.14 (110)</text><text x="142" y="82" font-size="11" text-anchor="end">Kyle Hunter</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="241.98980819102042" y="75" width="3.0101918089795747" height="11" fill="#e6e2e0"/><text x="352" y="83" font-size="11">-$87.01 (46)</text><text x="142" y="108" font-size="11" text-anchor="end">Tiger Ye</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="239.73354309486868" y="101" width="5.266456905131333" height="11" fill="#e5dddb"/><text x="352" y="109" font-size="11">-$152.23 (64)</text><text x="142" y="134" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="239.47145169481064" y="127" width="5.5285483051893625" height="11" fill="#e5ddda"/><text x="352" y="135" font-size="11">-$159.80 (165)</text><text x="142" y="160" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="231.33522301474824" y="153" width="13.664776985251752" height="11" fill="#e0ccc9"/><text x="352" y="161" font-size="11">-$394.98 (69)</text><text x="142" y="186" font-size="11" text-anchor="end">Sarah Thompson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$2,745.98 (16)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Geoff Solomon</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Kyle Hunter</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$720.50 (176)</text><text x="142" y="82" font-size="11" text-anchor="end">Bryan Mendez</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="94.23695777610781" height="11" fill="#307e33"/><text x="352" y="83" font-size="11">$714.71 (27)</text><text x="142" y="108" font-size="11" text-anchor="end">Sarah Thompson</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="21.049160469733184" height="11" fill="#bfd0be"/><text x="352" y="109" font-size="11">$159.64 (76)</text><text x="142" y="134" font-size="11" text-anchor="end">Nick Theriault</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="13.615303749157507" height="11" fill="#cdd9cc"/><text x="352" y="135" font-size="11">$103.26 (165)</text><text x="142" y="160" font-size="11" text-anchor="end">Tiger Ye</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="229.42577438813873" y="153" width="15.574225611861264" height="11" fill="#dfc8c5"/><text x="352" y="161" font-size="11">-$118.12 (73)</text><text x="142" y="186" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="210.60819466021462" y="179" width="34.39180533978537" height="11" fill="#d5a29e"/><text x="352" y="187" font-size="11">-$260.83 (159)</text><text x="142" y="212" font-size="11" text-anchor="end">Adrienne Junek</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="162.03675218194553" y="205" width="82.96324781805448" height="11" fill="#ba3f37"/><text x="352" y="213" font-size="11">-$629.21 (21)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Adrienne Junek</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Kyle Hunter</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="33.806460770993446" height="11" fill="#a6c2a6"/><text x="352" y="57" font-size="11">$1,101.73 (55)</text><text x="142" y="82" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="12.851903802311549" height="11" fill="#cfdace"/><text x="352" y="83" font-size="11">$418.84 (177)</text><text x="142" y="108" font-size="11" text-anchor="end">Nick Theriault</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="236.68458621458845" y="101" width="8.31541378541156" height="11" fill="#e3d7d4"/><text x="352" y="109" font-size="11">-$270.99 (110)</text><text x="142" y="134" font-size="11" text-anchor="end">Tiger Ye</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="222.08284938503311" y="127" width="22.91715061496689" height="11" fill="#dbb9b6"/><text x="352" y="135" font-size="11">-$746.86 (58)</text><text x="142" y="160" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="171.3697778910806" y="153" width="73.63022210891941" height="11" fill="#bf524b"/><text x="352" y="161" font-size="11">-$2,399.57 (21)</text><text x="142" y="186" font-size="11" text-anchor="end">Sarah Thompson</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$3,095.99 (8)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Kyle Hunter</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Bryan Mendez</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$2,750.94 (33)</text><text x="142" y="82" font-size="11" text-anchor="end">Nick Theriault</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="75.1397301349325" height="11" fill="#569358"/><text x="352" y="83" font-size="11">$2,175.84 (46)</text><text x="142" y="108" font-size="11" text-anchor="end">Sarah Thompson</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="48.874615111159706" height="11" fill="#89b189"/><text x="352" y="109" font-size="11">$1,415.27 (143)</text><text x="142" y="134" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="21.321640597227145" height="11" fill="#bed0be"/><text x="352" y="135" font-size="11">$617.42 (176)</text><text x="142" y="160" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="9.400789069740203" height="11" fill="#d6ddd4"/><text x="352" y="161" font-size="11">$272.22 (173)</text><text x="142" y="186" font-size="11" text-anchor="end">Adrienne Junek</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="228.23650195520796" y="179" width="16.763498044792048" height="11" fill="#dfc6c3"/><text x="352" y="187" font-size="11">-$485.42 (55)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Sarah Thompson</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Bryan Mendez</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="32.14013485781297" height="11" fill="#a9c4a9"/><text x="352" y="57" font-size="11">$1,311.36 (44)</text><text x="142" y="82" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="16.27740317274179" height="11" fill="#c8d6c7"/><text x="352" y="83" font-size="11">$664.14 (45)</text><text x="142" y="108" font-size="11" text-anchor="end">Kyle Hunter</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="10.394876305166548" height="11" fill="#d4dcd2"/><text x="352" y="109" font-size="11">$424.13 (143)</text><text x="142" y="134" font-size="11" text-anchor="end">Nick Theriault</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="238.84491351509823" y="127" width="6.155086484901786" height="11" fill="#e5dbd9"/><text x="352" y="135" font-size="11">-$251.14 (16)</text><text x="142" y="160" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="238.76429199648197" y="153" width="6.235708003518024" height="11" fill="#e5dbd9"/><text x="352" y="161" font-size="11">-$254.43 (76)</text><text x="142" y="186" font-size="11" text-anchor="end">Adrienne Junek</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$3,876.14 (8)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Bryan Mendez</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Kyle Hunter</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$858.59 (33)</text><text x="142" y="82" font-size="11" text-anchor="end">Sarah Thompson</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="90.80882352941175" height="11" fill="#37823a"/><text x="352" y="83" font-size="11">$820.71 (44)</text><text x="142" y="108" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="38.37254901960785" height="11" fill="#9dbd9d"/><text x="352" y="109" font-size="11">$346.80 (27)</text><text x="142" y="134" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="198.63567362428844" y="127" width="46.364326375711556" height="11" fill="#ce8984"/><text x="352" y="135" font-size="11">-$419.03 (31)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Tiger Ye</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Adrienne Junek</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$414.13 (58)</text><text x="142" y="82" font-size="11" text-anchor="end">Kendall Carmichael</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="85.95973793648214" height="11" fill="#418743"/><text x="352" y="83" font-size="11">$374.72 (77)</text><text x="142" y="108" font-size="11" text-anchor="end">Nick Theriault</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="193.4753618474549" y="101" width="51.52463815254511" height="11" fill="#cb7f7a"/><text x="352" y="109" font-size="11">-$224.61 (64)</text><text x="142" y="134" font-size="11" text-anchor="end">Geoff Solomon</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="157.90218701336897" y="127" width="87.09781298663101" height="11" fill="#b7362f"/><text x="352" y="135" font-size="11">-$379.68 (73)</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-gabe" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>Twenty Thousand Hammers to Stay Under the Salary Cap (Gabe)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-121.9</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      
+      <div class="stat-row small">
+        <span class="stat tabular"><b>30</b> pairings</span>
+        <span class="stat tabular"><b>2116</b> shared points</span>
+        <span class="stat tabular"><b>90</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>10</b> of 10 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">30 pairings, 90 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="289.35776240476736" y="12" width="40.64223759523264" height="24" fill="#d9b0ac"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="281.35776240476736" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-121.9</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>David Townsend</b> with
+       <b>Jason Traynor</b><br><span class="tabular">+$3,800.55</span>
+       combined excess per shared point over <span class="tabular">70</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Karen Kavanagh</b> with
+       <b>Jon Rowe</b><br><span class="tabular">-$3,929.41</span>
+       combined excess per shared point over <span class="tabular">25</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Jon Rowe: $5,232/point</span><span class="chip tabular">David Townsend: $4,437/point</span><span class="chip tabular">Gabe Senecal: $4,339/point</span></div>
+        <h4>Roster with history in our data (10)</h4>
+        <div class="chips"><span class="chip">Graham Brown</span><span class="chip">Karen Kavanagh</span><span class="chip">Catherine Desloges</span><span class="chip">David Townsend</span><span class="chip">Christopher LaFleur</span><span class="chip">Gabe Senecal</span><span class="chip">Jason Traynor</span><span class="chip">Jon Rowe</span><span class="chip">Brett Prairie</span><span class="chip">Aleksandra Lee</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="256" viewBox="0 0 460 256" role="img"><text x="0" y="16" font-size="13" font-weight="600">Graham Brown</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$660.20 (26)</text><text x="142" y="82" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="79.3849121702151" height="11" fill="#4d8f50"/><text x="352" y="83" font-size="11">$551.68 (28)</text><text x="142" y="108" font-size="11" text-anchor="end">Brett Prairie</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="30.813745178834036" height="11" fill="#acc5ac"/><text x="352" y="109" font-size="11">$214.14 (82)</text><text x="142" y="134" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="16.757906898064515" height="11" fill="#c7d5c6"/><text x="352" y="135" font-size="11">$116.46 (51)</text><text x="142" y="160" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="16.59512861837946" height="11" fill="#c8d5c7"/><text x="352" y="161" font-size="11">$115.33 (78)</text><text x="142" y="186" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="229.3107698141828" y="179" width="15.6892301858172" height="11" fill="#dfc8c5"/><text x="352" y="187" font-size="11">-$109.03 (56)</text><text x="142" y="212" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="223.77630830489193" y="205" width="21.223691695108077" height="11" fill="#dcbdb9"/><text x="352" y="213" font-size="11">-$147.49 (78)</text><text x="142" y="238" font-size="11" text-anchor="end">Gabe Senecal</text><line x1="245" y1="229" x2="245" y2="243" stroke="#999" stroke-width="1"/><rect x="166.12566758311212" y="231" width="78.87433241688788" height="11" fill="#bc4740"/><text x="352" y="239" font-size="11">-$548.13 (156)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Karen Kavanagh</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Brett Prairie</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="72.84028776978417" height="11" fill="#5a965c"/><text x="352" y="57" font-size="11">$942.99 (25)</text><text x="142" y="82" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="244.71591957203466" y="75" width="0.28408042796533" height="11" fill="#e8e7e5"/><text x="352" y="83" font-size="11">-$3.68 (48)</text><text x="142" y="108" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="226.76317379406285" y="101" width="18.236826205937152" height="11" fill="#dec3c0"/><text x="352" y="109" font-size="11">-$236.09 (109)</text><text x="142" y="134" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="213.52120670327642" y="127" width="31.478793296723573" height="11" fill="#d6a8a4"/><text x="352" y="135" font-size="11">-$407.52 (78)</text><text x="142" y="160" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="198.88444936358604" y="153" width="46.11555063641394" height="11" fill="#ce8a85"/><text x="352" y="161" font-size="11">-$597.01 (25)</text><text x="142" y="186" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="183.31680217955812" y="179" width="61.68319782044186" height="11" fill="#c66a64"/><text x="352" y="187" font-size="11">-$798.55 (39)</text><text x="142" y="212" font-size="11" text-anchor="end">Gabe Senecal</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="150" y="205" width="95" height="11" fill="#b3261e"/><text x="352" y="213" font-size="11">-$1,229.87 (28)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Catherine Desloges</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,954.25 (48)</text><text x="142" y="82" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="25.919732441471567" height="11" fill="#b6cbb5"/><text x="352" y="83" font-size="11">$533.20 (38)</text><text x="142" y="108" font-size="11" text-anchor="end">Gabe Senecal</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="20.866638795986624" height="11" fill="#bfd0be"/><text x="352" y="109" font-size="11">$429.25 (200)</text><text x="142" y="134" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="11.417053443450955" height="11" fill="#d2dbd0"/><text x="352" y="135" font-size="11">$234.86 (196)</text><text x="142" y="160" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="229.37644713146386" y="153" width="15.623552868536152" height="11" fill="#dfc8c5"/><text x="352" y="161" font-size="11">-$321.39 (78)</text><text x="142" y="186" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="223.498731403529" y="179" width="21.501268596470997" height="11" fill="#dcbcb9"/><text x="352" y="187" font-size="11">-$442.30 (29)</text><text x="142" y="212" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="184.10621612270788" y="205" width="60.893783877292115" height="11" fill="#c66c66"/><text x="352" y="213" font-size="11">-$1,252.65 (29)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">David Townsend</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$2,262.73 (70)</text><text x="142" y="82" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="30.36655996522732" height="11" fill="#adc6ac"/><text x="352" y="83" font-size="11">$723.28 (109)</text><text x="142" y="108" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="189.9044353662095" y="101" width="55.09556463379051" height="11" fill="#c97772"/><text x="352" y="109" font-size="11">-$1,312.27 (72)</text><text x="142" y="134" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="173.79820766858788" y="127" width="71.20179233141212" height="11" fill="#c05750"/><text x="352" y="135" font-size="11">-$1,695.90 (29)</text><text x="142" y="160" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="165.41331759379614" y="153" width="79.58668240620388" height="11" fill="#bc453e"/><text x="352" y="161" font-size="11">-$1,895.61 (12)</text><text x="142" y="186" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="158.41585537310658" y="179" width="86.5841446268934" height="11" fill="#b83730"/><text x="352" y="187" font-size="11">-$2,062.27 (28)</text><text x="142" y="212" font-size="11" text-anchor="end">Brett Prairie</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="153.16775870758943" y="205" width="91.83224129241056" height="11" fill="#b52c25"/><text x="352" y="213" font-size="11">-$2,187.27 (24)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Christopher LaFleur</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Gabe Senecal</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="38.36102157203076" height="11" fill="#9dbd9d"/><text x="352" y="57" font-size="11">$563.24 (109)</text><text x="142" y="82" font-size="11" text-anchor="end">Brett Prairie</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="7.000659195781147" height="11" fill="#dae0d9"/><text x="352" y="83" font-size="11">$102.79 (82)</text><text x="142" y="108" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="237.0945945945946" y="101" width="7.905405405405396" height="11" fill="#e4d8d5"/><text x="352" y="109" font-size="11">-$116.07 (56)</text><text x="142" y="134" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="226.39904610492846" y="127" width="18.600953895071548" height="11" fill="#dec2bf"/><text x="352" y="135" font-size="11">-$273.11 (34)</text><text x="142" y="160" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="209.8555452003728" y="153" width="35.144454799627205" height="11" fill="#d4a09c"/><text x="352" y="161" font-size="11">-$516.01 (29)</text><text x="142" y="186" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="199.23284823284826" y="179" width="45.76715176715175" height="11" fill="#ce8b86"/><text x="352" y="187" font-size="11">-$671.98 (65)</text><text x="142" y="212" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="150" y="205" width="95" height="11" fill="#b3261e"/><text x="352" y="213" font-size="11">-$1,394.84 (72)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="204" viewBox="0 0 460 204" role="img"><text x="0" y="16" font-size="13" font-weight="600">Gabe Senecal</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="2.9225747212308346" height="11" fill="#e2e5e0"/><text x="352" y="57" font-size="11">$40.65 (254)</text><text x="142" y="82" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="238.222710387639" y="75" width="6.7772896123609865" height="11" fill="#e4dad8"/><text x="352" y="83" font-size="11">-$94.27 (200)</text><text x="142" y="108" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="229.84291443509693" y="101" width="15.157085564903069" height="11" fill="#e0c9c6"/><text x="352" y="109" font-size="11">-$210.83 (109)</text><text x="142" y="134" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="229.5955768922238" y="127" width="15.404423107776209" height="11" fill="#dfc9c6"/><text x="352" y="135" font-size="11">-$214.27 (56)</text><text x="142" y="160" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="172.45003450806314" y="153" width="72.54996549193687" height="11" fill="#c0544d"/><text x="352" y="161" font-size="11">-$1,009.14 (156)</text><text x="142" y="186" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="150" y="179" width="95" height="11" fill="#b3261e"/><text x="352" y="187" font-size="11">-$1,321.41 (28)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jason Traynor</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,537.82 (70)</text><text x="142" y="82" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="83.35766925809502" height="11" fill="#468a48"/><text x="352" y="83" font-size="11">$1,349.36 (39)</text><text x="142" y="108" font-size="11" text-anchor="end">Gabe Senecal</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="10.21659254995165" height="11" fill="#d4dcd3"/><text x="352" y="109" font-size="11">$165.38 (254)</text><text x="142" y="134" font-size="11" text-anchor="end">Jon Rowe</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="3.9717885689948593" height="11" fill="#e0e4de"/><text x="352" y="135" font-size="11">$64.29 (17)</text><text x="142" y="160" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="233.97284298105174" y="153" width="11.027157018948264" height="11" fill="#e2d1cf"/><text x="352" y="161" font-size="11">-$178.50 (196)</text><text x="142" y="186" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="189.61872988477327" y="179" width="55.381270115226734" height="11" fill="#c97771"/><text x="352" y="187" font-size="11">-$896.49 (51)</text><text x="142" y="212" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="178.1115042215058" y="205" width="66.88849577849417" height="11" fill="#c35f59"/><text x="352" y="213" font-size="11">-$1,082.77 (34)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="230" viewBox="0 0 460 230" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jon Rowe</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Jason Traynor</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="88.96064342896918" height="11" fill="#3b843d"/><text x="352" y="57" font-size="11">$3,120.55 (17)</text><text x="142" y="82" font-size="11" text-anchor="end">Gabe Senecal</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="68.46301020408163" height="11" fill="#639b64"/><text x="352" y="83" font-size="11">$2,401.53 (56)</text><text x="142" y="108" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="61.355582287534936" height="11" fill="#71a372"/><text x="352" y="109" font-size="11">$2,152.22 (26)</text><text x="142" y="134" font-size="11" text-anchor="end">Catherine Desloges</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="30.885460693152996" height="11" fill="#acc5ab"/><text x="352" y="135" font-size="11">$1,083.40 (38)</text><text x="142" y="160" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="23.07075936883629" height="11" fill="#bbceba"/><text x="352" y="161" font-size="11">$809.27 (12)</text><text x="142" y="186" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="236.40126146043303" y="179" width="8.598738539566959" height="11" fill="#e3d6d4"/><text x="352" y="187" font-size="11">-$301.63 (65)</text><text x="142" y="212" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="150" y="205" width="95" height="11" fill="#b3261e"/><text x="352" y="213" font-size="11">-$3,332.39 (25)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Brett Prairie</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Christopher LaFleur</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="60.86440677966101" height="11" fill="#71a373"/><text x="352" y="57" font-size="11">$984.38 (82)</text><text x="142" y="82" font-size="11" text-anchor="end">Graham Brown</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="205.57833815626293" y="75" width="39.421661843737084" height="11" fill="#d29793"/><text x="352" y="83" font-size="11">-$637.58 (82)</text><text x="142" y="108" font-size="11" text-anchor="end">Karen Kavanagh</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="177.87525423728815" y="101" width="67.12474576271185" height="11" fill="#c35f59"/><text x="352" y="109" font-size="11">-$1,085.63 (25)</text><text x="142" y="134" font-size="11" text-anchor="end">David Townsend</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="150" y="127" width="95" height="11" fill="#b3261e"/><text x="352" y="135" font-size="11">-$1,536.46 (24)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Aleksandra Lee</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="0" y="61" font-size="11" fill="#555">never shared a qualifying line with a teammate on this roster</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-heath" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>A Handler's Guide to the Galaxy Point (Heath)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-233.5</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 383 points, 81% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>10</b> pairings</span>
+        <span class="stat tabular"><b>383</b> shared points</span>
+        <span class="stat tabular"><b>26</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>7</b> of 7 players in our data</span>
+          <span class="stat tabular"><b>7</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">10 pairings, 26 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="252.15986595066113" y="12" width="77.84013404933886" height="24" fill="#cb7c77"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="244.15986595066113" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-233.5</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Heather Wallace</b> with
+       <b>Eric Moore</b><br><span class="tabular">+$4,100.91</span>
+       combined excess per shared point over <span class="tabular">11</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Chelsea Roesler</b> with
+       <b>Eric Moore</b><br><span class="tabular">-$3,982.06</span>
+       combined excess per shared point over <span class="tabular">15</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Mathieu Landry: $4,852/point</span><span class="chip tabular">Mark Thompson: $4,589/point</span><span class="chip tabular">Martin Cloake: $4,293/point</span></div>
+        <h4>Roster with history in our data (7)</h4>
+        <div class="chips"><span class="chip">Martin Cloake</span><span class="chip">Mark Thompson</span><span class="chip">Chelsea Roesler</span><span class="chip">Heather Wallace</span><span class="chip">Everett Bernard</span><span class="chip">Eric Moore</span><span class="chip">Mathieu Landry</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Martin Cloake</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Chelsea Roesler</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="68.21458850732212" height="11" fill="#639b65"/><text x="352" y="57" font-size="11">$1,048.34 (60)</text><text x="142" y="82" font-size="11" text-anchor="end">Eric Moore</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="166.9450361822386" y="75" width="78.05496381776142" height="11" fill="#bc4942"/><text x="352" y="83" font-size="11">-$1,199.57 (16)</text><text x="142" y="108" font-size="11" text-anchor="end">Mathieu Landry</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="157.30846777946985" y="101" width="87.69153222053015" height="11" fill="#b7352d"/><text x="352" y="109" font-size="11">-$1,347.67 (46)</text><text x="142" y="134" font-size="11" text-anchor="end">Heather Wallace</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="150" y="127" width="95" height="11" fill="#b3261e"/><text x="352" y="135" font-size="11">-$1,459.99 (18)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="100" viewBox="0 0 460 100" role="img"><text x="0" y="16" font-size="13" font-weight="600">Mark Thompson</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Heather Wallace</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$638.12 (44)</text><text x="142" y="82" font-size="11" text-anchor="end">Chelsea Roesler</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="173.01612383871384" y="75" width="71.98387616128616" height="11" fill="#c0554e"/><text x="352" y="83" font-size="11">-$483.52 (71)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Chelsea Roesler</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Heather Wallace</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="226.24441343137585" y="49" width="18.755586568624143" height="11" fill="#dec2bf"/><text x="352" y="57" font-size="11">-$392.56 (72)</text><text x="142" y="82" font-size="11" text-anchor="end">Mark Thompson</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="221.23958579282896" y="75" width="23.760414207171042" height="11" fill="#dbb7b4"/><text x="352" y="83" font-size="11">-$497.32 (71)</text><text x="142" y="108" font-size="11" text-anchor="end">Martin Cloake</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="211.31404526596282" y="101" width="33.68595473403717" height="11" fill="#d5a39f"/><text x="352" y="109" font-size="11">-$705.06 (60)</text><text x="142" y="134" font-size="11" text-anchor="end">Eric Moore</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="150" y="127" width="95" height="11" fill="#b3261e"/><text x="352" y="135" font-size="11">-$1,988.40 (15)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Heather Wallace</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Eric Moore</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="85.42868431450019" height="11" fill="#428844"/><text x="352" y="57" font-size="11">$1,361.24 (11)</text><text x="142" y="82" font-size="11" text-anchor="end">Martin Cloake</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="243.26506870363053" y="75" width="1.7349312963694554" height="11" fill="#e7e4e2"/><text x="352" y="83" font-size="11">-$27.64 (18)</text><text x="142" y="108" font-size="11" text-anchor="end">Everett Bernard</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="210.14289477150007" y="101" width="34.857105228499925" height="11" fill="#d5a19d"/><text x="352" y="109" font-size="11">-$555.42 (30)</text><text x="142" y="134" font-size="11" text-anchor="end">Mark Thompson</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="206.33939154484392" y="127" width="38.66060845515608" height="11" fill="#d29995"/><text x="352" y="135" font-size="11">-$616.03 (44)</text><text x="142" y="160" font-size="11" text-anchor="end">Chelsea Roesler</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="150" y="153" width="95" height="11" fill="#b3261e"/><text x="352" y="161" font-size="11">-$1,513.76 (72)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Everett Bernard</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Heather Wallace</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="150" y="49" width="95" height="11" fill="#b3261e"/><text x="352" y="57" font-size="11">-$389.66 (30)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">Eric Moore</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Heather Wallace</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$2,739.67 (11)</text><text x="142" y="82" font-size="11" text-anchor="end">Martin Cloake</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="86.33107088989442" height="11" fill="#408742"/><text x="352" y="83" font-size="11">$2,489.67 (16)</text><text x="142" y="108" font-size="11" text-anchor="end">Chelsea Roesler</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="175.86827551533435" y="101" width="69.13172448466565" height="11" fill="#c15b54"/><text x="352" y="109" font-size="11">-$1,993.66 (15)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="74" viewBox="0 0 460 74" role="img"><text x="0" y="16" font-size="13" font-weight="600">Mathieu Landry</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Martin Cloake</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="150" y="49" width="95" height="11" fill="#b3261e"/><text x="352" y="57" font-size="11">-$449.46 (46)</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-deanna" hidden>
+      
+    <article class="card">
+      <div class="card-head">
+        <h3>Huck to the Future (Deanna)</h3>
+        <div>
+          <div class="rating tabular" style="color: #b3261e">-389.3</div>
+       <p class="rating-note tabular">first report for this roster</p>
+        </div>
+      </div>
+      
+      
+      <p class="thin-note">Small sample: 981 points, 37% on <5-game pairings.</p>
+      <div class="stat-row small">
+        <span class="stat tabular"><b>18</b> pairings</span>
+        <span class="stat tabular"><b>981</b> shared points</span>
+        <span class="stat tabular"><b>57</b> shared games</span>
+        <span class="stat-group">
+          <span class="stat tabular"><b>9</b> of 9 players in our data</span>
+          <span class="stat tabular"><b>9</b> contributing</span>
+        </span>
+      </div>
+      <div class="chart"><svg width="520" height="54" viewBox="0 0 520 54" role="img"><text x="0" y="22" font-size="13" font-weight="600">Current synergy</text><text x="0" y="40" font-size="11" fill="#555">18 pairings, 57 shared games</text><rect x="190" y="12" width="280" height="24" fill="#f1f1ef"/><rect x="200.24753208655187" y="12" width="129.75246791344813" height="24" fill="#b7342d"/><line x1="330" y1="8" x2="330" y2="40" stroke="#333" stroke-width="1"/><text x="192.24753208655187" y="29" font-size="13" font-weight="600" text-anchor="end" fill="#333">-389.3</text></svg></div>
+      <div class="pair-grid"><div class="pair-box"><h4>Best pairing</h4><p><b>Deanna Shannon</b> with
+       <b>Greg Linton</b><br><span class="tabular">+$3,874.41</span>
+       combined excess per shared point over <span class="tabular">24</span> shared points</p></div><div class="pair-box"><h4>Weakest pairing</h4><p><b>Jay Thor Turner</b> with
+       <b>Alistair Campbell</b><br><span class="tabular">-$4,044.50</span>
+       combined excess per shared point over <span class="tabular">14</span> shared points</p></div></div>
+      <div class="roster">
+        <h4>Top earners by salary per point</h4>
+        <div class="chips"><span class="chip tabular">Brad Sobczak: $3,982/point</span><span class="chip tabular">Alistair Campbell: $3,851/point</span><span class="chip tabular">Ben York: $3,276/point</span></div>
+        <h4>Roster with history in our data (9)</h4>
+        <div class="chips"><span class="chip">Ben York</span><span class="chip">Shubho Bo Biswas</span><span class="chip">Deanna Shannon</span><span class="chip">Sam Lanesmith</span><span class="chip">Keiran McCormick</span><span class="chip">Greg Linton</span><span class="chip">Jay Thor Turner</span><span class="chip">Alistair Campbell</span><span class="chip">Brad Sobczak</span></div>
+        <h4>No history in our data (0)</h4>
+        <div class="chips"><span class="small muted">None</span></div>
+      </div>
+    </article>
+      <div class="team-chemistry">
+        <h3>Each player's excess per shared point with each teammate</h3>
+        <p class="lede muted">Who carries the chemistry and who is dragged down by it, on this
+        roster alone.</p>
+        <p class="legend">Synergy: salary excess per shared point. Zero means the player earned
+        what they would have earned alone. Green is above zero, red is below.</p>
+        <div class="chem-players">
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">Ben York</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Sam Lanesmith</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="70.27994492886644" height="11" fill="#5f9961"/><text x="352" y="57" font-size="11">$790.20 (30)</text><text x="142" y="82" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="189.98393758604865" y="75" width="55.01606241395135" height="11" fill="#c97872"/><text x="352" y="83" font-size="11">-$618.58 (38)</text><text x="142" y="108" font-size="11" text-anchor="end">Keiran McCormick</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="150" y="101" width="95" height="11" fill="#b3261e"/><text x="352" y="109" font-size="11">-$1,068.14 (12)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="126" viewBox="0 0 460 126" role="img"><text x="0" y="16" font-size="13" font-weight="600">Shubho Bo Biswas</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="43.85141429539297" height="11" fill="#93b793"/><text x="352" y="57" font-size="11">$516.15 (192)</text><text x="142" y="82" font-size="11" text-anchor="end">Greg Linton</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="191.90040650406502" y="75" width="53.09959349593497" height="11" fill="#ca7c76"/><text x="352" y="83" font-size="11">-$625 (20)</text><text x="142" y="108" font-size="11" text-anchor="end">Sam Lanesmith</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="150" y="101" width="95" height="11" fill="#b3261e"/><text x="352" y="109" font-size="11">-$1,118.18 (55)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="256" viewBox="0 0 460 256" role="img"><text x="0" y="16" font-size="13" font-weight="600">Deanna Shannon</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Greg Linton</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$2,370.17 (24)</text><text x="142" y="82" font-size="11" text-anchor="end">Sam Lanesmith</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="53.32426096630641" height="11" fill="#80ac81"/><text x="352" y="83" font-size="11">$1,330.39 (22)</text><text x="142" y="108" font-size="11" text-anchor="end">Keiran McCormick</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="38.897432509351106" height="11" fill="#9cbc9c"/><text x="352" y="109" font-size="11">$970.46 (86)</text><text x="142" y="134" font-size="11" text-anchor="end">Alistair Campbell</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="245" y="127" width="28.07806776556776" height="11" fill="#b1c8b1"/><text x="352" y="135" font-size="11">$700.52 (49)</text><text x="142" y="160" font-size="11" text-anchor="end">Shubho Bo Biswas</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="245" y="153" width="22.560885295260302" height="11" fill="#bccfbb"/><text x="352" y="161" font-size="11">$562.87 (192)</text><text x="142" y="186" font-size="11" text-anchor="end">Brad Sobczak</text><line x1="245" y1="177" x2="245" y2="191" stroke="#999" stroke-width="1"/><rect x="241.0127997002997" y="179" width="3.987200299700306" height="11" fill="#e6e0de"/><text x="352" y="187" font-size="11">-$99.48 (35)</text><text x="142" y="212" font-size="11" text-anchor="end">Jay Thor Turner</text><line x1="245" y1="203" x2="245" y2="217" stroke="#999" stroke-width="1"/><rect x="230.40617616510474" y="205" width="14.593823834895264" height="11" fill="#e0cac7"/><text x="352" y="213" font-size="11">-$364.10 (147)</text><text x="142" y="238" font-size="11" text-anchor="end">Ben York</text><line x1="245" y1="229" x2="245" y2="243" stroke="#999" stroke-width="1"/><rect x="214.6131993006993" y="231" width="30.386800699300704" height="11" fill="#d7aaa6"/><text x="352" y="239" font-size="11">-$758.12 (38)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Sam Lanesmith</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Ben York</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="25.73218566136411" height="11" fill="#b6cbb5"/><text x="352" y="57" font-size="11">$313.89 (30)</text><text x="142" y="82" font-size="11" text-anchor="end">Keiran McCormick</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="232.4867766794112" y="75" width="12.51322332058878" height="11" fill="#e1cecc"/><text x="352" y="83" font-size="11">-$152.64 (121)</text><text x="142" y="108" font-size="11" text-anchor="end">Shubho Bo Biswas</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="192.10721290041403" y="101" width="52.89278709958596" height="11" fill="#ca7c77"/><text x="352" y="109" font-size="11">-$645.20 (55)</text><text x="142" y="134" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="150" y="127" width="95" height="11" fill="#b3261e"/><text x="352" y="135" font-size="11">-$1,158.84 (22)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Keiran McCormick</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Sam Lanesmith</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="240.72078426266634" y="49" width="4.279215737333671" height="11" fill="#e6dfdd"/><text x="352" y="57" font-size="11">-$97.05 (121)</text><text x="142" y="82" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="228.91375270024525" y="75" width="16.086247299754753" height="11" fill="#dfc7c4"/><text x="352" y="83" font-size="11">-$364.83 (86)</text><text x="142" y="108" font-size="11" text-anchor="end">Greg Linton</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="187.84613001725893" y="101" width="57.15386998274107" height="11" fill="#c8736e"/><text x="352" y="109" font-size="11">-$1,296.22 (20)</text><text x="142" y="134" font-size="11" text-anchor="end">Jay Thor Turner</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="182.01961069421353" y="127" width="62.98038930578648" height="11" fill="#c56761"/><text x="352" y="135" font-size="11">-$1,428.37 (28)</text><text x="142" y="160" font-size="11" text-anchor="end">Ben York</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="150" y="153" width="95" height="11" fill="#b3261e"/><text x="352" y="161" font-size="11">-$2,154.56 (12)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="152" viewBox="0 0 460 152" role="img"><text x="0" y="16" font-size="13" font-weight="600">Greg Linton</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="95" height="11" fill="#2f7d32"/><text x="352" y="57" font-size="11">$1,504.24 (24)</text><text x="142" y="82" font-size="11" text-anchor="end">Keiran McCormick</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="245" y="75" width="25.793007492883675" height="11" fill="#b6cbb5"/><text x="352" y="83" font-size="11">$408.41 (20)</text><text x="142" y="108" font-size="11" text-anchor="end">Jay Thor Turner</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="245" y="101" width="12.548069763384863" height="11" fill="#d0dace"/><text x="352" y="109" font-size="11">$198.69 (72)</text><text x="142" y="134" font-size="11" text-anchor="end">Shubho Bo Biswas</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="163.4300685464827" y="127" width="81.5699314535173" height="11" fill="#ba413a"/><text x="352" y="135" font-size="11">-$1,291.59 (20)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="178" viewBox="0 0 460 178" role="img"><text x="0" y="16" font-size="13" font-weight="600">Jay Thor Turner</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="226.32497660681668" y="49" width="18.675023393183313" height="11" fill="#dec2bf"/><text x="352" y="57" font-size="11">-$389.07 (147)</text><text x="142" y="82" font-size="11" text-anchor="end">Keiran McCormick</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="221.14140867683503" y="75" width="23.85859132316497" height="11" fill="#dbb7b4"/><text x="352" y="83" font-size="11">-$497.06 (28)</text><text x="142" y="108" font-size="11" text-anchor="end">Greg Linton</text><line x1="245" y1="99" x2="245" y2="113" stroke="#999" stroke-width="1"/><rect x="212.9987173222575" y="101" width="32.00128267774249" height="11" fill="#d6a7a3"/><text x="352" y="109" font-size="11">-$666.71 (72)</text><text x="142" y="134" font-size="11" text-anchor="end">Brad Sobczak</text><line x1="245" y1="125" x2="245" y2="139" stroke="#999" stroke-width="1"/><rect x="212.9987173222575" y="127" width="32.00128267774249" height="11" fill="#d6a7a3"/><text x="352" y="135" font-size="11">-$666.71 (16)</text><text x="142" y="160" font-size="11" text-anchor="end">Alistair Campbell</text><line x1="245" y1="151" x2="245" y2="165" stroke="#999" stroke-width="1"/><rect x="150" y="153" width="95" height="11" fill="#b3261e"/><text x="352" y="161" font-size="11">-$1,979.21 (14)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="100" viewBox="0 0 460 100" role="img"><text x="0" y="16" font-size="13" font-weight="600">Alistair Campbell</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="192.7128133980775" y="49" width="52.287186601922514" height="11" fill="#cb7d78"/><text x="352" y="57" font-size="11">-$1,136.72 (49)</text><text x="142" y="82" font-size="11" text-anchor="end">Jay Thor Turner</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="150" y="75" width="95" height="11" fill="#b3261e"/><text x="352" y="83" font-size="11">-$2,065.29 (14)</text></svg></div>
+      </div>
+      <div class="chem-player">
+        <div class="chart"><svg width="460" height="100" viewBox="0 0 460 100" role="img"><text x="0" y="16" font-size="13" font-weight="600">Brad Sobczak</text><text x="0" y="30" font-size="10" fill="#555">synergy, salary excess per shared point, shared points in brackets</text><text x="142" y="56" font-size="11" text-anchor="end">Deanna Shannon</text><line x1="245" y1="47" x2="245" y2="61" stroke="#999" stroke-width="1"/><rect x="245" y="49" width="68.4317678878781" height="11" fill="#639b64"/><text x="352" y="57" font-size="11">$189.54 (35)</text><text x="142" y="82" font-size="11" text-anchor="end">Jay Thor Turner</text><line x1="245" y1="73" x2="245" y2="87" stroke="#999" stroke-width="1"/><rect x="150" y="75" width="95" height="11" fill="#b3261e"/><text x="352" y="83" font-size="11">-$263.13 (16)</text></svg></div>
+      </div></div>
+      </div>
+    </section>
+</div>
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tabbar .tab"));
+  function activate(id) {
+    var target = document.getElementById("panel-" + id);
+    if (target === null) return;
+    var panels = Array.prototype.slice.call(document.querySelectorAll(".panel"));
+    for (var i = 0; i < panels.length; i++) panels[i].hidden = panels[i] !== target;
+    for (var j = 0; j < tabs.length; j++) {
+      tabs[j].setAttribute("aria-selected", String(tabs[j].dataset.target === target.id));
+    }
+  }
+  function fromHash() {
+    var id = decodeURIComponent(window.location.hash.slice(1));
+    activate(id === "" ? "overview" : id);
+  }
+  for (var k = 0; k < tabs.length; k++) {
+    tabs[k].addEventListener("click", function () {
+      window.location.hash = this.dataset.target.replace(/^panel-/, "");
+    });
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+})();
+</script>
+</body>
+</html>

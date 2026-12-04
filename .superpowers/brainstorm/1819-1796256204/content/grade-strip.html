@@ -1,0 +1,92 @@
+<h2>Report card: how should the grade strip look?</h2>
+<p class="subtitle">Real numbers for all nine seasons. Grade A anchors at Season 20 (parity within noise); D band starts at a 19% gap; S21 gets D&minus;. Pick the layout you want to build.</p>
+
+<style>
+  .rc-track { position: relative; height: 10px; background: #e4e2dc; border-radius: 5px; margin: 8px 0 2px; }
+  .rc-parity { position: absolute; top: -3px; bottom: -3px; left: 75%; width: 2px; background: #1b1b1a; }
+  .rc-whisker { position: absolute; top: 3px; height: 4px; background: rgba(27,27,26,0.35); border-radius: 2px; }
+  .rc-dot { position: absolute; top: 0px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; box-sizing: border-box; }
+  .rc-scale { font-size: 10px; color: #777; display: flex; justify-content: space-between; }
+  .grade-A { color: #1c7c31; } .grade-B { color: #4f8a1e; } .grade-C { color: #a06a00; }
+  .grade-Cminus { color: #b55d00; } .grade-D { color: #b03a1a; } .grade-Dminus { color: #8f1d12; }
+  .rc-badge { font-size: 44px; font-weight: 800; line-height: 1; }
+  .rc-card { background: #fff; border: 1px solid #d8d5cd; border-radius: 8px; padding: 10px 12px; }
+  .rc-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .rc-mini { width: 34px; text-align: center; font-size: 26px; font-weight: 800; }
+  .rc-bar { flex: 1; }
+</style>
+
+<script>
+  // map a ratio onto the 0-100% position of a 0.70-1.10 axis
+  function pos(r) { return Math.max(0, Math.min(100, ((r - 0.70) / 0.40) * 100)); }
+  function track(ratio, low, high) {
+    return '<div class="rc-track">'
+      + '<div class="rc-parity" title="parity"></div>'
+      + '<div class="rc-whisker" style="left:' + pos(low) + '%;width:' + (pos(high) - pos(low)) + '%"></div>'
+      + '<div class="rc-dot" style="left:' + (pos(ratio) - 5) + '%"></div>'
+      + '</div><div class="rc-scale"><span>Open favoured</span><span>parity</span><span>Women favoured</span></div>';
+  }
+</script>
+
+<div class="options">
+  <div class="option" data-choice="strip" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Badge strip</h3>
+      <p>A row of season cards above the tabs area; grade, one-line reason, see-saw bar. Dense cards collapse below.</p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px;">
+        <div class="rc-card"><span class="label">Season 25</span><div class="rc-badge grade-D">D</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 19% less often than Open players</p>
+          <div id="t25"></div><script>document.getElementById('t25').innerHTML = track(0.807, 0.76, 0.86);</script></div>
+        <div class="rc-card"><span class="label">Season 24</span><div class="rc-badge grade-C">C</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 13% less often than Open players</p>
+          <div id="t24"></div><script>document.getElementById('t24').innerHTML = track(0.872, 0.81, 0.95);</script></div>
+        <div class="rc-card"><span class="label">Season 23</span><div class="rc-badge grade-B">B</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 11% less often than Open players</p>
+          <div id="t23"></div><script>document.getElementById('t23').innerHTML = track(0.886, 0.83, 0.95);</script></div>
+        <div class="rc-card"><span class="label">Season 22</span><div class="rc-badge grade-D">D</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 22% less often than Open players</p>
+          <div id="t22"></div><script>document.getElementById('t22').innerHTML = track(0.781, 0.73, 0.83);</script></div>
+        <div class="rc-card"><span class="label">Season 21</span><div class="rc-badge grade-Dminus">D&minus;</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 24% less often than Open players</p>
+          <div id="t21"></div><script>document.getElementById('t21').innerHTML = track(0.763, 0.74, 0.79);</script></div>
+        <div class="rc-card" style="outline:2px solid #1c7c31;"><span class="label">Season 20</span><div class="rc-badge grade-A">A</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted about as often as Open players (could be luck)</p>
+          <div id="t20"></div><script>document.getElementById('t20').innerHTML = track(0.963, 0.89, 1.06);</script></div>
+        <div class="rc-card"><span class="label">Season 19</span><div class="rc-badge grade-D">D</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 20% less often than Open players</p>
+          <div id="t19"></div><script>document.getElementById('t19').innerHTML = track(0.797, 0.76, 0.84);</script></div>
+        <div class="rc-card"><span class="label">Season 18</span><div class="rc-badge grade-D">D</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 19% less often than Open players</p>
+          <div id="t18"></div><script>document.getElementById('t18').innerHTML = track(0.808, 0.77, 0.85);</script></div>
+        <div class="rc-card"><span class="label">Season 17</span><div class="rc-badge grade-Cminus">C&minus;</div>
+          <p style="margin:4px 0 8px;font-size:12px;">Women targeted 16% less often than Open players</p>
+          <div id="t17"></div><script>document.getElementById('t17').innerHTML = track(0.836, 0.80, 0.87);</script></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="table" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Grade table</h3>
+      <p>One compact row per season: grade, mini bar, reason. Reads like a school report card, newest first.</p>
+      <div class="mockup-body" style="margin-top:10px;background:#fff;border:1px solid #d8d5cd;border-radius:8px;padding:6px 14px;">
+        <div class="rc-row"><div class="rc-mini grade-D">D</div><div class="rc-bar" id="r25"></div><div style="font-size:12px;width:220px;">S25 &middot; 19% under</div></div>
+        <div class="rc-row"><div class="rc-mini grade-C">C</div><div class="rc-bar" id="r24"></div><div style="font-size:12px;width:220px;">S24 &middot; 13% under</div></div>
+        <div class="rc-row"><div class="rc-mini grade-B">B</div><div class="rc-bar" id="r23"></div><div style="font-size:12px;width:220px;">S23 &middot; 11% under</div></div>
+        <div class="rc-row"><div class="rc-mini grade-D">D</div><div class="rc-bar" id="r22"></div><div style="font-size:12px;width:220px;">S22 &middot; 22% under</div></div>
+        <div class="rc-row"><div class="rc-mini grade-Dminus">D&minus;</div><div class="rc-bar" id="r21"></div><div style="font-size:12px;width:220px;">S21 &middot; 24% under</div></div>
+        <div class="rc-row" style="background:#f0f7ee;"><div class="rc-mini grade-A">A</div><div class="rc-bar" id="r20"></div><div style="font-size:12px;width:220px;">S20 &middot; at parity (could be luck)</div></div>
+        <div class="rc-row"><div class="rc-mini grade-D">D</div><div class="rc-bar" id="r19"></div><div style="font-size:12px;width:220px;">S19 &middot; 20% under</div></div>
+        <div class="rc-row"><div class="rc-mini grade-D">D</div><div class="rc-bar" id="r18"></div><div style="font-size:12px;width:220px;">S18 &middot; 19% under</div></div>
+        <div class="rc-row" style="border-bottom:none;"><div class="rc-mini grade-Cminus">C&minus;</div><div class="rc-bar" id="r17"></div><div style="font-size:12px;width:220px;">S17 &middot; 16% under</div></div>
+      </div>
+      <script>
+        for (const [id, r, lo, hi] of [["r25",0.807,0.76,0.86],["r24",0.872,0.81,0.95],["r23",0.886,0.83,0.95],["r22",0.781,0.73,0.83],["r21",0.763,0.74,0.79],["r20",0.963,0.89,1.06],["r19",0.797,0.76,0.84],["r18",0.808,0.77,0.85],["r17",0.836,0.80,0.87]]) {
+          document.getElementById(id).innerHTML = track(r, lo, hi);
+        }
+      </script>
+    </div>
+  </div>
+</div>
