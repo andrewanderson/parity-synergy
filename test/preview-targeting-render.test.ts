@@ -277,11 +277,18 @@ describe("renderTargetingPage", () => {
   it("keeps the no-reputation column on the chart's own y axis, jittered to hover", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
     expect(section).toContain("no reputation yet");
-    // A dashed divider separates the gutter from the ranked plot.
-    expect(section).toContain("data-strip-divider");
+    // The gutter is visually its own region: a wash background behind
+    // the dots, a solid divider from the ranked plot.
+    expect(section).toContain("data-strip-bg");
+    expect(section).toContain('class="strip-divider"');
+    // Its label sits on the same row as the x tick numbers, so every
+    // axis label reads at the bottom.
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
+    const labelY = Number(mainChart.match(/data-strip-label[^>]*y="([\d.]+)"/)![1]);
+    const tickY = Number(mainChart.match(/data-x-tick="100"[^>]*y="([\d.]+)"/)![1]);
+    expect(labelY).toBe(tickY);
     // The single fixture strip dot sits inside the gutter, past the
     // ranked plot (x > PAD_LEFT + PLOT_WIDTH = 494), not below the chart.
-    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
     const stripCx = [...mainChart.matchAll(/cx="([\d.]+)"/g)].map((match) => Number(match[1]));
     expect(stripCx.some((cx) => cx > 494)).toBe(true);
     // With more strip dots the slots spread across the gutter (64 wide
@@ -294,13 +301,21 @@ describe("renderTargetingPage", () => {
 
   it("moves the band rate onto a hover title instead of printed labels", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
-    const steps = section.slice(section.indexOf("band-step"));
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
+    const steps = mainChart.slice(mainChart.indexOf("band-step"));
     // No printed rate numbers on the lines.
     expect(steps).not.toMatch(/<text[^>]*>\d+\.\d+<\/text>/);
     // The hover describes the band: division, range, rate, player count.
     expect(steps).toContain("Open · reputation 20-40 ·");
     expect(steps).toContain("targets per 100 opportunities ·");
     expect(steps).toContain("player");
+  });
+
+  it("puts the dots on top of the band lines, so a dot's hover wins", () => {
+    const mainChart = html.slice(html.indexOf("<svg"), html.indexOf("</svg>"));
+    const lastStep = mainChart.lastIndexOf('class="band-step');
+    const firstDots = mainChart.indexOf('data-dot-layer="opportunities"');
+    expect(firstDots).toBeGreaterThan(lastStep);
   });
 
   it("carries both rate modes with a toggle and swaps the y axis with the dots", () => {

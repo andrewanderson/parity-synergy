@@ -202,8 +202,9 @@ export function renderReputationScatter(scatter: ReputationScatter, leagueId: nu
     .join("");
   const stripBlock = scatter.strip.length === 0
     ? ""
-    : `<line data-strip-divider x1="${PAD_LEFT + PLOT_WIDTH + STRIP_GAP / 2}" y1="${PAD_TOP}" x2="${PAD_LEFT + PLOT_WIDTH + STRIP_GAP / 2}" y2="${HEIGHT - PAD_BOTTOM}" stroke-dasharray="3 3"/>` +
-      `<text data-strip-label x="${STRIP_X0 + STRIP_WIDTH / 2}" y="${PAD_TOP + 9}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.65">no reputation yet</text>`;
+    : `<rect data-strip-bg class="strip-bg" x="${STRIP_X0 - 6}" y="${PAD_TOP}" width="${STRIP_WIDTH + 12}" height="${HEIGHT - PAD_BOTTOM - PAD_TOP}" rx="6"/>` +
+      `<line data-strip-divider class="strip-divider" x1="${PAD_LEFT + PLOT_WIDTH + STRIP_GAP / 2}" y1="${PAD_TOP}" x2="${PAD_LEFT + PLOT_WIDTH + STRIP_GAP / 2}" y2="${HEIGHT - PAD_BOTTOM}"/>` +
+      `<text data-strip-label class="strip-label" x="${STRIP_X0 + STRIP_WIDTH / 2}" y="${HEIGHT - PAD_BOTTOM + 14}" text-anchor="middle" font-size="9">no reputation yet</text>`;
   const yLabelPositions = { x: 14, y: PAD_TOP + height / 2 };
   return `<div class="scatter-wrap" data-scatter="scatter-${leagueId}">
   <div class="toolbar scatter-toggle">
@@ -221,12 +222,14 @@ export function renderReputationScatter(scatter: ReputationScatter, leagueId: nu
     <text data-y-label="points" x="${yLabelPositions.x}" y="${yLabelPositions.y}" text-anchor="middle" font-size="11" transform="rotate(-90 ${yLabelPositions.x} ${yLabelPositions.y})" style="display:none">targets per 100 points</text>
     ${yAxisLabels("opportunities")}
     ${yAxisLabels("points")}
-    <g data-dot-layer="opportunities">${dotMarks(scatter, "opportunities")}</g>
-    <g data-dot-layer="points" style="display:none">${dotMarks(scatter, "points")}</g>
     ${stepLayer(scatter, "opportunities", "open")}
     ${stepLayer(scatter, "opportunities", "women")}
     ${stepLayer(scatter, "points", "open")}
     ${stepLayer(scatter, "points", "women")}
+    <!-- Dots after the step lines, so a dot's hover always wins over the
+         band line's wide hit area underneath it. -->
+    <g data-dot-layer="opportunities">${dotMarks(scatter, "opportunities")}</g>
+    <g data-dot-layer="points" style="display:none">${dotMarks(scatter, "points")}</g>
   </svg>
 </div>`;
 }

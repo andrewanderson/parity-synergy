@@ -107,6 +107,9 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .dot-unknown { fill: #9aa1a9; }
 .band-open { stroke: #4477aa; fill: #4477aa; }
 .band-women { stroke: #cc6677; fill: #cc6677; }
+.strip-bg { fill: var(--wash); }
+.strip-divider { stroke: var(--line); }
+.strip-label { fill: var(--muted); font-style: italic; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
