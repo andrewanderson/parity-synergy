@@ -26,7 +26,7 @@ The questions it answers:
 1. Which pairs of players lift each other up or drag each other down (teammate effects)?
 2. Which opposing players suppress or inflate a player's production (opponent effects)?
 3. For a roster: how much do its players earn per point alongside each other, compared with what each earns alone (the team synergy rating)?
-4. Are Women targeted as often as Open players, overall and at similar relative skill (the targeting-fairness report, 6.7)?
+4. Are Women targeted as often as Open players, and does reputation explain who gets targeted (the targeting-fairness report, 6.7)?
 
 The effects are descriptive, not predictive. The audience is a league that checks numbers by hand, so transparency and sample sizes outrank sophistication.
 
@@ -56,8 +56,8 @@ Source layout:
 | `src\query\pairs.ts`, `opponents.ts`, `teams.ts` | Query layer shared by the CLI and the MCP |
 | `src\mcp\server.ts`, `index.ts` | The synergy MCP server and its stdio entry |
 | `src\cli.ts` | The CLI |
-| `src\preview\*` | Rating arithmetic, windowed reads, roster resolution, history, charts, HTML, site builder, targeting-fairness report |
-| `scripts\*` | `backfill-weeks.mts`, `verify-all-games.mts`, `repin-live-snapshot.ts` |
+| `src\preview\*` | Rating arithmetic, windowed reads, roster resolution, history, charts, HTML, site builder, targeting-fairness report (measures, reputation, scatter) |
+| `scripts\*` | `backfill-weeks.mts`, `verify-all-games.mts`, `repin-live-snapshot.ts`, `backfill-season-skill.mts` (pre-17 `season_skill` from the API), `validate-reputation.mts` (validation gate) |
 
 ### The parity-mcp boundary
 
@@ -336,7 +336,7 @@ Added and implemented 2026-11-30. The overlay is canonical data, not report-priv
 
 ### 6.7 Targeting-fairness report
 
-Added and implemented 2026-11-30. Purpose: answer "are Women targeted enough?" and "are Women of similar relative skill to Open players targeted a similar number of times?" from the store's recorded passes.
+Added and implemented 2026-11-30. Purpose: answer "are Women targeted enough?" and "does reputation explain who gets targeted?" from the store's recorded passes.
 
 **Output and integration**
 
@@ -352,7 +352,7 @@ The store has no raw `events[]`. Targets are reconstructed from salary component
 - A completed pass is a `COMPLETION` row and a `CATCH` row sharing `point_id` and `event_index` (the thrower and receiver). `ASSIST` and `SECOND_ASSIST` rows do not change the target.
 - A counted dropped pass is a `THREW_DROP` row at event index `i` and a `DROP` row at `i + 1` in the same point, with both actors on the same recorded line and no other salary rule at index `i`. That filter separates a thrown pass from a blocked or chained drop, whose `THREW_DROP` the salary engine attributes to the previous event's first actor.
 - A `THROWAWAY` has no receiver in the store and is not counted. The report says plainly that it measures recorded targets, not every intended throw.
-- Excluded and counted in the data-quality section: unresolved divisions, `line_changed = 1` actors, thrower and receiver on different recorded lines, self-pairs, malformed adjacent drop pairs, and a line with no other eligible receiver.
+- Excluded and counted in the data-quality section: `line_changed = 1` actors, thrower and receiver on different recorded lines, self-pairs, malformed adjacent drop pairs, and a line with no other eligible receiver. An eligible player with no resolved division stays eligible: the gender analyses filter to known divisions, while the reputation scatter counts every eligible player, so there is no "unknown eligible players" counter.
 
 **Opportunities and rates**
 
@@ -366,13 +366,24 @@ The 4 Open : 2 Women line shape is handled by the eligible-receiver pool, not by
 - The four gender-flow cells: Open→Open, Open→Women, Women→Open, Women→Women, each observed against its own eligible-receiver expectation.
 - Thrower, receiver, and team breakdowns.
 
-**Relative skill (Level 2)**
+**Reputation and the scatter (replaces Level 2, 2026-12-04)**
 
-- Skill proxy: career salary per point, from `player_baselines` `salary.mean`, aggregated across aliases through the overlay. It is the whole-store career figure, not a career-to-date value recomputed at each season boundary.
-- In each league, active players are ranked within their own division by that proxy. The report labels a player `Open · 56th percentile` or `Woman · 56th percentile`; the percentile is season-specific.
-- The report compares target rates in five within-division percentile bands: 0–20, 20–40, 40–60, 60–80, 80–100.
-- The skill-adjusted headline is the opportunity-weighted Women/Open ratio across those bands. It answers the similar-skill question directly and is never mixed with the unadjusted ratio.
-- The report shows percentiles, not raw salary amounts, and no real names.
+Level 2's career-skill bands and the skill-adjusted ratio are removed. Their replacement answers "does reputation predict targeting?" with one scatter per season:
+
+- Reputation is a player's per-season salary-per-point percentile, ranked within their division among that season's active players. The underlying figure is the recency-weighted mean of salary per point over the three calendar seasons before the one shown, weights 3/6, 2/6, 1/6 (oldest to newest). Nothing from the season being shown enters the figure: a season's dot can never explain itself.
+- The window is hard: a season outside the three-season span contributes nothing, so a player who sat out the previous three seasons has no reputation and rides the strip.
+- Floors: a reputation needs season_skill rows (the window's seasons) summing to at least 20 points; a dot needs at least 20 points on the field in the season shown. A player missing either floor rides the strip instead of a fake middle percentile. Strip membership is disclosed as "Dots on the no-reputation strip" in the data-quality table.
+- The chart: x is the reputation percentile with ticks 0/20/40/60/80/100 under the quintile band edges; y has a toggle, "Per opportunity" (default, targets per 100 opportunities, axis to 40) and "Per point on field" (targets per 100 points on field, axis to 120). Both layers are always in the markup; the toggle flips dot layers, quintile steps, y labels, and y ticks.
+- Dots: triangles are Open players, filled circles are Women, grey circles have an unknown division. Hover shows the pseudonym, division, both rates, targets/opportunities/points, and the percentile. Every dot is a strip candidate too; a strip dot's hover says "no reputation yet" instead of a percentile.
+- The green quintile step line shows each reputation band's combined rate (summed targets over summed opportunities, or summed points on field) printed at each band. It never averages the band's per-player rates.
+- The thrower and receiver tables' percentile column now shows this reputation percentile, with "none" for strip players. The skill-adjusted ratio card and the band table are gone; the headline cards carry only the unadjusted numbers.
+
+**The `season_skill` fact table**
+
+- Shape: `(league_id, name_key, points, salary_per_point, source)` with `source` `store` or `api`, primary key `(league_id, name_key)`, created on demand (like `synergy_history`, outside the schema version).
+- `store` rows are recomputed from this store's own tables on every `buildTargetingData` run for every league the store holds, keyed by the ingest-normalized `name_key`, salary per point = summed salary over appearance count.
+- `api` rows feed the leagues the store does not hold (registry leagues 1-16) and are written once by `scripts\backfill-season-skill.mts` (`--db`, `--base-url`, `--leagues 1-16|comma-list`). It fetches `GET /api/<id>/stats`, whose `stats` object is keyed by display name with `points_played` and `salary_per_point`; substitute stints arrive as `(S)`-suffixed keys and case-variant duplicates exist, so the parser merges through the same name normalization the ingest uses and re-weights salary per point by points. The `pay` field is ignored: it does not reconcile with `salary_per_point * points_played`. League 1's payload has an empty `stats` object; that is the API's own truth, so its row set is empty. A failed league prints `FAILED` and the script exits 1; the rest complete. REPLACE keeps re-runs idempotent.
+- The two sources never mix within a league: the backfill only touches leagues the store does not hold, and the refresh replaces every stored league's rows wholesale.
 
 **Uncertainty**
 
@@ -391,13 +402,13 @@ Added 2026-12-03, revised from the grading conversation with the report's reader
 **Page structure**
 
 - Top of each season panel: the letter-grade card above.
-- Then: the dense headline numbers (both rates with samples, both ratios, expected women share) in a collapsed `<details>` block labelled as the detailed numbers, so they stay available without dominating.
+- Then: the dense headline numbers (both rates with samples, the ratio, expected women share) in a collapsed `<details>` block labelled as the detailed numbers, so they stay available without dominating.
 - Then: gender-flow matrix (single Thrower→Receiver pairing column, each row's targets marked against expectation, plus a "Vs expected" column giving the signed percentage over or under expectation, unavailable when a flow has no expectation).
 - The season grade card's see-saw bar is hoverable and shows the same card shape as a team's: the season's four gender flows, each marked above, below, or at (within 5% of) its expectation, the season score, and the season's total recorded passes. The marker alone carries the comparison; the expected counts stay in the gender-flow matrix.
 - Then: the teams section, one compact row per team: team name, letter grade from the same rubric, and the see-saw bar. Hovering a team shows a small card with the team's gender-flow counts, each marked against the team's own expected flows (from its eligible-receiver pools, the same method as the season matrix), the ratio the dot sits on, and the team's total recorded passes; the dense per-team rates and samples live only there, not in columns.
 - Then: anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
-- Last: the relative-skill bands presented as the level-2 analysis, answering "does similar skill close the gap?".
-- Player pseudonyms are stable across seasons and derived from the canonical identity. Percentiles change by season.
+- Last: the reputation scatter answering "does reputation predict targeting?" (above).
+- Player pseudonyms are stable across seasons and derived from the canonical identity. Division-known players hold their P-codes; unknown-division players have their own U-code series under the same first-appearance ordering, so they join the scatter anonymously without renumbering anyone. Percentiles change by season.
 - Teams carry stable labels instead of real names: a T-code plus a nonsense name ("T019 · Nostalgic Newt"), derived deterministically from the canonical team name across every season (a hash-seeded pick from fixed word lists, so builds never drift and no fake name can echo the real team or its captain), ordered by first appearance like the player pseudonyms. The real-name mapping stays outside the HTML; the `whichteam` script resolves a label from a captain's name.
 - Team name variants merge before labelling, by two rules and one overlay, all per league: every name a captain used within a league is one team ("Team Nick (Nick)" and "paNICK! at the discthrow (Nick)"), because Parity renames teams mid-season and the captain is the consistent thing; a bare name ("bop it!") attaches to the captain group that used its base spelling; and confirmed merges no rule can see come from the shared team-identity overlay (`parity-data\team-identities.json`), such as league 23's mid-season captain change from Ben to Moose. The group's canonical name is the spelling the team carried for the most points. Two captains sharing a base name never merge. Each season's data-quality table reports the count as "Team name variants merged", which is the detector for future instances.
 - A player's team is still a property of a point, as in 6.3.
@@ -498,12 +509,13 @@ Added and implemented 2026-11-30.
 
 - The user's framing: "target and completion are the same thing"; a disc directed at a player is evidence of inclusion. The report measures recorded targets because throwaway receivers are absent from the store. It must not claim to cover every intended throw.
 - Equal targeting means every eligible non-thrower on the recorded line is equally likely to be the target. Field time is not a denominator: every line is 4 Open : 2 Women, and the eligible-receiver pool handles the shape.
-- Level 1 is that equal-targeting comparison. Level 2 adds relative skill, with career salary per point as the proxy and percentiles computed separately within Open and Women among each season's players. The proxy is the whole-store career figure, not a career-to-date value. The user chose salary per point over career-total salary because total rewards games played.
-- The skill-adjusted ratio is a separate headline, never blended into the unadjusted one.
+- Level 1 is that equal-targeting comparison. The similar-skill follow-up was first answered with career salary per point bands and a skill-adjusted ratio; revised 2026-12-04, below. The user chose salary per point over career-total salary because total rewards games played.
 - The report is anonymized at the player level: pseudonyms are stable across seasons, and the real-name mapping stays outside the HTML. (Teams originally kept their names; revised 2026-12-03, below.)
 
 Revised 2026-12-03, at the reader's request: teams are now obfuscated too, with a T-code plus a stable nonsense name in place of real names, so the page can be shared without exposing rosters. The nonsense name is a hash-seeded pick from fixed adjective and animal lists, so it is the same on every build and cannot leak the real identity. The `scripts\whichteam.ts` script de-obfuscates: pass a captain's name and it prints that captain's teams, their labels, and the seasons they appear in; with no argument it prints the whole mapping. Team renames are merged before labels are assigned (captain rule, bare-name rule, and the team overlay for captain changes; league 23's "Mop it! (Moose)" is Ben's team), and the data-quality count is the durable detector for future instances.
-- Percentiles are legitimate here and banned in the synergy rating surfaces (6.3). They are a different measure: relative skill among a season's players, not a published rating percentile.
+- Percentiles are legitimate here and banned in the synergy rating surfaces (6.3). They are a different measure: relative standing among a season's players, not a published rating percentile.
+
+Revised 2026-12-04, with the report's reader: Level 2's career-based skill measure is replaced by reputation, a recency-weighted percentile of salary per point over the three seasons before the one shown, pre-season data only, so a dot can never explain its own season. The reader chose the framing ("does reputation predict targeting?" beats "similar skill"), the hard window, the two rates behind one toggle (per opportunity and per point on field, "both are interesting for different reasons"), triangles for Open and circles for Women with grey circles for unknown divisions, a separate labelled strip instead of a fake middle percentile for unranked players, and aggregate season_skill rows for the pre-17 leagues the store does not hold (one-time API backfill) instead of ingesting their games. The skill-adjusted ratio and the band table are removed, not kept alongside. Career-based reference figures from the spike (quintiles 77.4 down to 51.5 targets per 100 points, r = 0.578) were the acceptance bar; the shipped windowed measure holds (per-100-opportunities bands 14.4 to 25.0 monotone, r = 0.681; per-100-points 50.4 to 75.6, r = 0.570; see `scripts\validate-reputation.mts`).
 
 ### 9.10 Shared player identity overlay
 
@@ -514,7 +526,7 @@ Added and implemented 2026-11-30. The user asked that other Parity apps use the 
 1. **Dead junction.** `"parity-mcp": "file:../parity-mcp"` must resolve to a sibling checkout. If it does not, npm does not error: it silently creates an empty junction, and the build fails with about a dozen `TS2307: Cannot find module 'parity-mcp/...'` errors instead of a clear message. Tested 2026-11-07: npm does not substitute environment variables in dependency specs, so `file:${PARITY_MCP_PATH}` also creates a dead junction literally named `${PARITY_MCP_PATH}`. The sibling layout is the only supported one. The junction is a live link, so parity-mcp changes need no reinstall but do need `npm run build` in parity-mcp.
 2. **API base URL.** The CLI default is `http://localhost:8000`. Always pass `--base-url` or set `PARITY_API_BASE_URL`; the command prints the URL it used so a wrong one is visible.
 3. **Internal versus external game ids.** `game_id` is not the API id for league 25. Do not carry internal ids between stores. A numeric API id already taken as an internal id gets `MAX + 1` instead. A rejected game's log row has a NULL `game_id`.
-4. **The live snapshot is stale.** `test\fixtures\live-store.json` was captured 2026-11-21 with 342 games; the store holds 346, so the store-shape check in the live suite fails until `npm run repin:live` is run. Live tests also hard-code two player ids (`[104, 174]`, a pair that must share a roster) and a team-name prefix ("Twenty Thousand Hammers"); trades or renames can break them without any code change.
+4. **The live snapshot is stale.** `test\fixtures\live-store.json` is repinned against the store at capture time; after a new ingest the store-shape check in the live suite fails until `npm run repin:live` is run (2026-12-04: 342 games became 350). Live tests also hard-code two player ids (`PAIR_ON_ONE_ROSTER`, currently `[111, 55]`, Desmond Top and Andrew Anderson, a pair that must share a roster) and a team-name prefix ("Twenty Thousand Hammers"); trades or renames can break them without any code change. The pair went stale once already: the original `[104, 174]` split across teams by trades and was re-pinned against the live API rosters (2026-12-04).
 5. **`openDb` rewrites views.** Every `openDb` drops and recreates both effect views. `preview` and the repin script use `openExistingDb` precisely to avoid that, because they claim only to read. `preview` writes only `synergy_history`.
 6. **`synergy_history` sits outside the schema version.** It is created on demand and migrated by `openHistoryTable`. After a measure change the first report reads "first report for this roster" on every card.
 7. **Leaderboard order is by the `a` side.** `pairLeaderboard` sorts by `a_shrunk_delta` (for `salary`) or the metric's `a_` column. `player_a` is the lower `name_key`, so this ranks by one member, not a pair score, and which member is "a" is alphabetical. Use it as a listing, not a ranking of pair quality.
@@ -532,8 +544,13 @@ Added and implemented 2026-11-30. The user asked that other Parity apps use the 
 19. **Manifest typo.** `package.json` has `"license": "UNLENSED"` (presumably `UNLICENSED`).
 20. **Targeting data has no raw events.** The store keeps salary components, not event types. Throwaway receivers are unrecoverable, and `THREW_DROP` is attributed to the previous event's first actor even after a block or chained drop. The targeting report (6.7) filters drop pairs by same line and no other salary rule at the previous index; the filter is approximate, not a re-derivation.
 21. **The identity overlay is read-time.** It does not change `players`, baselines, or any synergy measure. A future app that wants merged identities must load the overlay itself.
-22. **Targeting percentiles differ from banned rating percentiles.** Section 6.3's "no percentile" rule is about the synergy rating. The targeting-fairness report uses relative-skill percentiles by design.
+22. **Targeting percentiles differ from banned rating percentiles.** Section 6.3's "no percentile" rule is about the synergy rating. The targeting-fairness report uses reputation percentiles by design.
 23. **`targeting-fairness.html` is outside `scanSite`.** It is regenerated by `buildSite` and linked explicitly from the landing page; copying or touching it does not change league list dates beyond the landing page's own mtime behaviour.
+24. **The reputation window is hard, and the strip is where absentees land.** A season outside the three-season window contributes nothing, so a player who skipped the last three seasons (or arrived before the store's first season) rides the no-reputation strip however good they were. The strip is a statement about data, not skill; the data-quality count is the place to notice a suspiciously large strip.
+25. **`season_skill` sits outside the schema version.** Like `synergy_history`, it is created on demand by the preview feature, and the store's schema version covers ingested game data only. `store` rows for stored leagues are replaced wholesale on every preview run; `api` rows for leagues 1-16 are written only by the backfill script and survive a preview run untouched. The two sources never mix within a league.
+26. **League 1's API stats are empty.** `GET /api/1/stats` returns an empty `stats` object (confirmed against the cached validation payloads), so the backfill prints `league 1: 0 players`. That is the API's own truth, not a script failure.
+27. **Case-variant duplicate keys in API payloads.** `/api/<id>/stats` can carry the same player under keys differing only in case, which `JSON.parse` tolerates but PowerShell does not; the backfill parser is node-side and merges through the ingest's name normalization. The API's `pay` field is ignored: it does not reconcile with `salary_per_point * points_played`.
+28. **The reputation validation gate has reference numbers.** `scripts\validate-reputation.mts` prints league 25's quintile band rates and Pearson r for the shipped measure; the 2026-12-04 run (59 ranked dots, 29 on the strip) gave 14.4/18.5/19.7/22.1/25.0 per 100 opportunities (r = 0.681) and 50.4/60.6/63.6/63.4/75.6 per 100 points (r = 0.570) against a career-based reference of 51.5-77.4 with r = 0.578. If a future change collapses monotonicity or r, stop and re-read before shipping.
 
 ## 11. Doc history
 
@@ -559,3 +576,5 @@ Absorbed:
 Dropped on purpose: task-by-task implementation steps and test bodies (the code and tests are the record), dated rating tables and per-pair examples (volatile), first-ingest row counts, and top-and-bottom pair lists (volatile). Charts, once deferred, are built (section 6). Leagues 10 to 16 remain an open user decision (3.1).
 
 Added 2026-11-30: sections 6.6 and 6.7 (shared player identity overlay and targeting-fairness report), with decisions in 9.9 and 9.10 and traps in 10.20 to 10.23. Implemented the same day.
+
+Added 2026-12-04: the targeting-fairness report's Level 2 (career-skill bands, skill-adjusted ratio) is replaced by the reputation scatter (measure, `season_skill` table, pre-17 API backfill, validation gate), folded into 6.7 with decisions in 9.9 and traps 10.24 to 10.28. The design doc `2026-12-04-reputation-scatter-design.md` is absorbed here and deleted.
