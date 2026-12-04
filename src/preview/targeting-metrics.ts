@@ -7,6 +7,7 @@ import {
   type TargetingFacts,
 } from "./targeting-facts.js";
 import { buildTeamNames, type TeamNames } from "./team-names.js";
+import { loadTeamIdentities } from "parity-mcp/data/identity";
 
 /**
  * One rate: targets divided by that division's own eligible-receiver
@@ -654,7 +655,7 @@ export function buildTargetingData(db: Db, identities: PlayerIdentityMap): Targe
     .prepare("SELECT DISTINCT league_id FROM games ORDER BY league_id")
     .all() as Array<{ league_id: number }>;
   const facts = targetFacts(db, identities);
-  const teamNames = buildTeamNames(db);
+  const teamNames = buildTeamNames(db, loadTeamIdentities());
   const seasons = leagueIds.map((row) => buildTargetingSeason(db, row.league_id, facts, identities, teamNames));
   return { seasons };
 }

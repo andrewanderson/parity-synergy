@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { buildFixtureStore, type FixtureGame } from "./fixtures/fixture-store.js";
 import { buildTeamNames } from "../src/preview/team-names.js";
 
+/** A two-entry team overlay, as the parity-data file reports it. */
+const OVERLAY = new Map([
+  ["23:Mop it! (Moose)", "bop it! (Ben)"],
+  ["23:bop it! (Ben)", "bop it! (Ben)"],
+]);
+
 /** Two leagues: one with the bare/parenthesized duplicate, one without. */
 const NAMES_GAMES: FixtureGame[] = [
   {
@@ -103,6 +109,52 @@ describe("buildTeamNames", () => {
     const names = buildTeamNames(db);
     expect(names.canonical.get(9)!.get("Quiet Skor (Just For Us) (Al)")).toBe("Quiet Skor (Just For Us) (Al)");
     expect(names.label.get("Quiet Skor (Just For Us) (Al)")).toMatch(/^T001 · /);
+    db.close();
+  });
+
+  it("merges every name a captain used within a league into one team", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          { offense: [{ player: "P1", rules: [] }], defense: [] },
+          { offense: [{ player: "P2", rules: [] }], defense: [] },
+          { offense: [{ player: "P3", rules: [] }], defense: [] },
+        ],
+      },
+    ]);
+    // Placeholder week 1 name, then the pun name for the rest.
+    for (const point of [1, 2, 3]) {
+      const name = point === 1 ? "Team X (Cap)" : "Pun Name (Cap)";
+      db.prepare("UPDATE points SET offense_team = ?, defense_team = ? WHERE point_id = ?").run(name, name, point);
+    }
+    const names = buildTeamNames(db);
+    const league = names.canonical.get(9)!;
+    expect(league.get("Team X (Cap)")).toBe("Pun Name (Cap)");
+    expect(league.get("Pun Name (Cap)")).toBe("Pun Name (Cap)");
+    expect(names.mergedVariants.get(9)).toBe(1);
+    db.close();
+  });
+
+  it("resolves a captain change through the overlay", () => {
+    const db = buildFixtureStore([
+      {
+        league: 23,
+        week: 1,
+        points: [
+          { offense: [{ player: "P1", rules: [] }], defense: [] },
+          { offense: [{ player: "P2", rules: [] }], defense: [] },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE points SET offense_team = 'bop it! (Ben)', defense_team = 'bop it! (Ben)' WHERE point_id = 1").run();
+    db.prepare("UPDATE points SET offense_team = 'Mop it! (Moose)', defense_team = 'Mop it! (Moose)' WHERE point_id = 2").run();
+    const names = buildTeamNames(db, OVERLAY);
+    const league = names.canonical.get(23)!;
+    expect(league.get("Mop it! (Moose)")).toBe("bop it! (Ben)");
+    expect(league.get("bop it! (Ben)")).toBe("bop it! (Ben)");
+    expect(names.label.get("bop it! (Ben)")).toMatch(/^T001 · /);
     db.close();
   });
 });

@@ -1,11 +1,12 @@
 /** One-off: which T-code is a captain's team in the targeting report? */
 import { openExistingDb } from "../src/store/db.js";
 import { buildTeamNames, teamCaptain } from "../src/preview/team-names.js";
+import { loadTeamIdentities } from "parity-mcp/data/identity";
 
 const wanted = process.argv[2]?.trim().toLowerCase();
 
 const db = openExistingDb();
-const names = buildTeamNames(db);
+const names = buildTeamNames(db, loadTeamIdentities());
 
 // The leagues each canonical team appears in, through every raw variant.
 const rows = db
