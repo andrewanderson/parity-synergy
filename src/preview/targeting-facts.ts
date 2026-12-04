@@ -42,7 +42,6 @@ export type TargetingQuality = {
   noEligibleReceivers: number;
   unresolvedThrowers: number;
   unresolvedReceivers: number;
-  unresolvedEligiblePlayers: number;
   /** Distinct overlay identities marked tentative that took part in a target event. */
   tentativeIdentities: number;
 };
@@ -101,7 +100,6 @@ const emptyQuality = (): TargetingQuality => ({
   noEligibleReceivers: 0,
   unresolvedThrowers: 0,
   unresolvedReceivers: 0,
-  unresolvedEligiblePlayers: 0,
   tentativeIdentities: 0,
 });
 
@@ -289,10 +287,9 @@ export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFac
       if (row.line_changed === 1) continue;
       const identity = identityByPlayer.get(row.player_id);
       if (identity === undefined) continue;
-      if (identity.division === null) {
-        quality.unresolvedEligiblePlayers += 1;
-        continue;
-      }
+      // An identity with no resolved division is still an eligible
+      // receiver: the gender analyses filter to known divisions, while
+      // the reputation scatter counts every eligible player.
       if (identity.status === "tentative") tentative.add(identity.canonicalKey);
       eligibleIds.push(row.player_id);
     }
@@ -330,7 +327,6 @@ export function targetFacts(db: Db, identities: PlayerIdentityMap): TargetingFac
     quality.noEligibleReceivers += leagueQuality.noEligibleReceivers;
     quality.unresolvedThrowers += leagueQuality.unresolvedThrowers;
     quality.unresolvedReceivers += leagueQuality.unresolvedReceivers;
-    quality.unresolvedEligiblePlayers += leagueQuality.unresolvedEligiblePlayers;
   }
   quality.tentativeIdentities = new Set([...tentativeKeys.values()].flatMap((keys) => [...keys])).size;
 

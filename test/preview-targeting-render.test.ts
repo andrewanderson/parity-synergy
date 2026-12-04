@@ -76,7 +76,6 @@ const season: TargetingSeason = {
     noEligibleReceivers: 0,
     unresolvedThrowers: 0,
     unresolvedReceivers: 0,
-    unresolvedEligiblePlayers: 3,
     tentativeIdentities: 1,
   },
   mergedTeamVariants: 2,

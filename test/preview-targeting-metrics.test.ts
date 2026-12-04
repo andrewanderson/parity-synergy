@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { PlayerIdentityMap } from "parity-mcp/data/identity";
 import { buildFixtureStore, type FixtureGame } from "./fixtures/fixture-store.js";
 import { targetFacts, type TargetingFacts } from "../src/preview/targeting-facts.js";
-import { buildTargetingSeason, targetingGrade } from "../src/preview/targeting-metrics.js";
+import { buildTargetingData, buildTargetingSeason, targetingGrade } from "../src/preview/targeting-metrics.js";
+import { loadSeasonSkill, openSeasonSkillTable } from "../src/preview/season-skill.js";
 import type { TeamNames } from "../src/preview/team-names.js";
 
 /** A mapping that changes nothing, so tests can pin raw team names. */
@@ -62,6 +63,87 @@ const RATE_DIVISIONS: Array<[string, "open" | "women"]> = [
   ["OpenPeer", "open"],
   ["OpenPeer2", "open"],
 ];
+
+const TWO_LEAGUES: FixtureGame[] = [
+  {
+    league: 9,
+    week: 1,
+    points: [
+      {
+        offense: [
+          { player: "Ada", rules: [["HOLD", 1000]] },
+          { player: "Ben", rules: [["COMPLETION", 500]] },
+        ],
+        defense: [{ player: "Cy", rules: [["HOLD", 1000]] }],
+      },
+    ],
+  },
+  {
+    league: 10,
+    week: 1,
+    points: [
+      {
+        offense: [
+          { player: "Ada", rules: [["HOLD", 2000]] },
+          { player: "Dee", rules: [["CATCH", 1000]] },
+        ],
+        defense: [],
+      },
+    ],
+  },
+];
+
+/**
+ * The scatter fixture: league 10, twenty alternating points. Vet and
+ * WomanVet each throw ten and catch ten; NoDiv is on every line with no
+ * division recorded; NoHistory is on every line with no history seeded;
+ * Thin rides the first five points only. History comes from league 9
+ * season_skill rows seeded by `scatterStore`.
+ */
+const SCATTER_GAMES: FixtureGame[] = Array.from({ length: 20 }, (_, index) => {
+  const vetThrows = index % 2 === 0;
+  const offense = vetThrows
+    ? [
+        { player: "Vet", rules: [["COMPLETION", 500, 0]] },
+        { player: "WomanVet", rules: [["CATCH", 500, 0]] },
+        { player: "NoDiv", rules: [["HOLD", 1000, 1]] },
+        { player: "NoHistory", rules: [["HOLD", 1000, 2]] },
+        ...(index < 5 ? [{ player: "Thin", rules: [["HOLD", 1000, 3]] }] : []),
+      ]
+    : [
+        { player: "WomanVet", rules: [["COMPLETION", 500, 0]] },
+        { player: "Vet", rules: [["CATCH", 500, 0]] },
+        { player: "NoDiv", rules: [["HOLD", 1000, 1]] },
+        { player: "NoHistory", rules: [["HOLD", 1000, 2]] },
+        ...(index < 5 ? [{ player: "Thin", rules: [["HOLD", 1000, 3]] }] : []),
+      ];
+  return { league: 10, week: 1, points: [{ offense, defense: [] }] };
+});
+
+const SCATTER_DIVISIONS: Array<[string, "open" | "women"]> = [
+  ["Vet", "open"],
+  ["WomanVet", "women"],
+  ["Thin", "open"],
+  ["NoHistory", "open"],
+];
+
+function scatterStore(): ReturnType<typeof buildFixtureStore> {
+  const db = buildFixtureStore(SCATTER_GAMES);
+  openSeasonSkillTable(db);
+  const seed = db.prepare(
+    "INSERT INTO season_skill (league_id, name_key, points, salary_per_point, source) VALUES (9, ?, 100, ?, 'store')",
+  );
+  for (const [key, perPoint] of [
+    ["peer", 1000],
+    ["thin", 1500],
+    ["womanvet", 2000],
+    ["nodiv", 2500],
+    ["vet", 3000],
+  ] as const) {
+    seed.run(key, perPoint);
+  }
+  return db;
+}
 
 const FLOW_GAMES: FixtureGame[] = [
   {
@@ -190,7 +272,6 @@ describe("buildTargetingSeason", () => {
         noEligibleReceivers: 0,
         unresolvedThrowers: 0,
         unresolvedReceivers: 0,
-        unresolvedEligiblePlayers: 0,
         tentativeIdentities: 0,
       },
       qualityByLeague: new Map(),
@@ -258,7 +339,6 @@ describe("buildTargetingSeason", () => {
     const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
     expect(season.unadjusted.open).toEqual({ targets: 0, opportunities: 0, per100: null });
     expect(season.unadjusted.ratio).toBeNull();
-    expect(season.skillAdjusted.ratio).toBeNull();
     db.close();
   });
 
@@ -276,12 +356,12 @@ describe("buildTargetingSeason", () => {
       },
     ]);
     db.prepare("UPDATE players SET division = 'women'").run();
-    const baseline = db.prepare(
-      "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', 1, 100, 100)",
+    // History in the window, all tied: the midpoint rank is 50 for each.
+    openSeasonSkillTable(db);
+    const seedSkill = db.prepare(
+      "INSERT INTO season_skill (league_id, name_key, points, salary_per_point, source) VALUES (8, ?, 100, 1000, 'store')",
     );
-    for (const name of ["One", "Two", "Three"]) {
-      baseline.run(idFor(db, name));
-    }
+    for (const name of ["one", "two", "three"]) seedSkill.run(name);
     const identities = identityMap([
       ["One", "women"],
       ["Two", "women"],
@@ -426,6 +506,14 @@ describe("buildTargetingSeason", () => {
     ]);
     identities.set("alias a", { canonical: "alias one", division: "women", status: "confirmed" });
     identities.set("alias one", { canonical: "alias one", division: "women", status: "confirmed" });
+    // History for the window: the two alias rows aggregate to one identity.
+    openSeasonSkillTable(db);
+    const seedSkill = db.prepare(
+      "INSERT INTO season_skill (league_id, name_key, points, salary_per_point, source) VALUES (8, ?, 100, ?, 'store')",
+    );
+    seedSkill.run("alias a", 900);
+    seedSkill.run("alias one", 1000);
+    seedSkill.run("plain woman", 500);
     const facts: TargetingFacts = {
       events: [
         {
@@ -449,7 +537,6 @@ describe("buildTargetingSeason", () => {
         noEligibleReceivers: 0,
         unresolvedThrowers: 0,
         unresolvedReceivers: 0,
-        unresolvedEligiblePlayers: 0,
         tentativeIdentities: 0,
       },
       qualityByLeague: new Map(),
@@ -463,7 +550,7 @@ describe("buildTargetingSeason", () => {
     db.close();
   });
 
-  it("weights band ratios by the combined opportunities in each band", () => {
+  it("ranks reputation percentiles from the window's season_skill rows", () => {
     const db = buildFixtureStore([
       {
         league: 9,
@@ -471,73 +558,90 @@ describe("buildTargetingSeason", () => {
         points: [
           {
             offense: [
-              ...["Open1", "Open2", "Open3", "Open4", "Open5"].map((player) => ({ player, rules: [] })),
-              ...["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].map((player) => ({ player, rules: [] })),
+              { player: "Vet", rules: [["COMPLETION", 500, 0]] },
+              { player: "Peer", rules: [["CATCH", 500, 0]] },
+            ],
+            defense: [],
+          },
+          {
+            offense: [
+              { player: "Peer", rules: [["COMPLETION", 500, 0]] },
+              { player: "Vet", rules: [["CATCH", 500, 0]] },
             ],
             defense: [],
           },
         ],
       },
     ]);
-    const baseline = db.prepare(
-      "INSERT INTO player_baselines (player_id, metric, points, total, mean) VALUES (?, 'salary', 1, ?, ?)",
+    db.prepare("UPDATE players SET division = 'women'").run();
+    openSeasonSkillTable(db);
+    const seedSkill = db.prepare(
+      "INSERT INTO season_skill (league_id, name_key, points, salary_per_point, source) VALUES (8, ?, 100, ?, 'store')",
     );
-    for (const [index, name] of ["Open1", "Open2", "Open3", "Open4", "Open5"].entries()) {
-      baseline.run(idFor(db, name), (index + 1) * 100, (index + 1) * 100);
-    }
-    for (const [index, name] of ["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].entries()) {
-      baseline.run(idFor(db, name), (index + 1) * 100, (index + 1) * 100);
-    }
-    db.prepare("UPDATE players SET division = 'open' WHERE name LIKE 'Open%'").run();
-    db.prepare("UPDATE players SET division = 'women' WHERE name LIKE 'Woman%'").run();
+    seedSkill.run("vet", 2000);
+    seedSkill.run("peer", 1000);
+    const identities = identityMap([
+      ["Vet", "women"],
+      ["Peer", "women"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    // Pseudonyms order by first appearance then key: peer before vet.
+    expect(season.receivers.find((row) => row.pseudonym === "P001")!.percentile).toBe(25);
+    expect(season.receivers.find((row) => row.pseudonym === "P002")!.percentile).toBe(75);
+    db.close();
+  });
 
-    const divisions = [
-      ...["Open1", "Open2", "Open3", "Open4", "Open5"].map((name): [string, "open" | "women"] => [name, "open"]),
-      ...["Woman1", "Woman2", "Woman3", "Woman4", "Woman5"].map((name): [string, "open" | "women"] => [name, "women"]),
-    ];
-    const identities = identityMap(divisions);
-    const events = [
-      ["Woman1", ["Open2", "Woman1"]],
-      ["Open2", ["Open2", "Woman2"]],
-      ["Woman2", ["Open3", "Woman2"]],
-      ["Open3", ["Open3", "Woman3"]],
-      ["Woman3", ["Open4", "Woman3"]],
-      ["Open4", ["Open4", "Woman4"]],
-      ["Woman4", ["Open5", "Woman4"]],
-      ["Open5", ["Open5", "Woman5"]],
-      ["Woman5", ["Open1", "Woman5"]],
-      ["Open1", ["Open1", "Woman1"]],
-      ["Woman2", ["Open2", "Woman2"]],
-    ].map(([receiver, eligible], index) => ({
-      gameId: 1,
-      leagueId: 9,
-      pointId: index + 1,
-      eventIndex: index,
-      line: "offense" as const,
-      throwerId: idFor(db, "Open1"),
-      receiverId: idFor(db, receiver),
-      eligibleIds: eligible.map((name) => idFor(db, name)),
-    }));
-    const facts: TargetingFacts = {
-      events,
-      quality: {
-        completedTargets: 0,
-        droppedTargets: 0,
-        changedLineActors: 0,
-        crossLineActors: 0,
-        selfPairs: 0,
-        malformedDropPairs: 0,
-        noEligibleReceivers: 0,
-        unresolvedThrowers: 0,
-        unresolvedReceivers: 0,
-        unresolvedEligiblePlayers: 0,
-        tentativeIdentities: 0,
-      },
-      qualityByLeague: new Map(),
-    };
-    const season = buildTargetingSeason(db, 9, facts, identities);
-    expect(season.unadjusted.ratio).toBeCloseTo(1.2, 4);
-    expect(season.skillAdjusted.ratio).toBeCloseTo(28 / 22, 4);
+  it("builds the reputation scatter with ranked dots and a strip", () => {
+    const db = scatterStore();
+    const identities = identityMap(SCATTER_DIVISIONS);
+    const season = buildTargetingSeason(db, 10, targetFacts(db, identities), identities);
+    expect(season.reputationScatter.dots).toHaveLength(3);
+    expect(season.reputationScatter.strip).toHaveLength(2);
+    expect(season.stripPlayers).toBe(2);
+    const byKey = new Map(season.reputationScatter.dots.map((dot) => [dot.canonicalKey, dot]));
+    const vet = byKey.get("vet")!;
+    // Ten targets over ten eligible events (the other ten they threw).
+    expect(vet.perOpp).toEqual({ targets: 10, opportunities: 10, per100: 100 });
+    // Ten targets over twenty points on the field.
+    expect(vet.perPointPer100).toBe(50);
+    expect(vet.pointsOnField).toBe(20);
+    expect(vet.reputation).toBeCloseTo(90, 6);
+    expect(vet.division).toBe("open");
+    const noDiv = byKey.get("nodiv")!;
+    expect(noDiv.division).toBeNull();
+    expect(noDiv.reputation).toBeCloseTo(70, 6);
+    expect(noDiv.perOpp!.per100).toBe(0);
+    // Ranked dots are in reputation order.
+    const percentiles = season.reputationScatter.dots.map((dot) => dot.reputation);
+    expect([...percentiles].sort((a, b) => a! - b!)).toEqual(percentiles);
+    // The strip holds the thin-season player and the no-history player.
+    const stripKeys = season.reputationScatter.strip.map((dot) => dot.canonicalKey);
+    expect(stripKeys).toEqual(["nohistory", "thin"]);
+    db.close();
+  });
+
+  it("puts every dot on the strip when the season_skill table is empty", () => {
+    const db = buildFixtureStore(SCATTER_GAMES.filter((game) => game.league === 10));
+    const identities = identityMap(SCATTER_DIVISIONS);
+    const season = buildTargetingSeason(db, 10, targetFacts(db, identities), identities);
+    expect(season.reputationScatter.dots).toHaveLength(0);
+    expect(season.reputationScatter.strip.length).toBeGreaterThan(0);
+    expect(season.stripPlayers).toBe(season.reputationScatter.strip.length);
+    db.close();
+  });
+
+  it("refreshes season_skill from the store as a side effect of buildTargetingData", () => {
+    const db = buildFixtureStore(TWO_LEAGUES);
+    const identities = identityMap([
+      ["Ada", "open"],
+      ["Ben", "open"],
+      ["Cy", "open"],
+      ["Dee", "women"],
+    ]);
+    buildTargetingData(db, identities);
+    const rows = loadSeasonSkill(db);
+    expect(rows.filter((row) => row.leagueId === 10)).toHaveLength(2);
+    expect(rows.every((row) => row.source === "store")).toBe(true);
     db.close();
   });
 });

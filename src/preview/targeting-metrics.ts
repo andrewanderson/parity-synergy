@@ -8,6 +8,8 @@ import {
 } from "./targeting-facts.js";
 import { buildTeamNames, type TeamNames } from "./team-names.js";
 import { loadTeamIdentities } from "parity-mcp/data/identity";
+import { openSeasonSkillTable, refreshSeasonSkillFromStore } from "./season-skill.js";
+import { REPUTATION_MIN_POINTS, reputationsForSeason, type ReputationEntry } from "./targeting-reputation.js";
 
 /**
  * One rate: targets divided by that division's own eligible-receiver
@@ -30,7 +32,8 @@ export type TargetingHeadline = {
 export type ThrowerTargetingRow = {
   pseudonym: string;
   division: PlayerDivision;
-  percentile: number;
+  /** The reputation percentile; null when the player has no rankable history. */
+  percentile: number | null;
   throws: number;
   womenTargets: number;
   openTargets: number;
@@ -40,8 +43,28 @@ export type ThrowerTargetingRow = {
 export type ReceiverTargetingRow = {
   pseudonym: string;
   division: PlayerDivision;
-  percentile: number;
+  /** The reputation percentile; null when the player has no rankable history. */
+  percentile: number | null;
   asReceiver: TargetRate;
+};
+
+/** One dot on the reputation scatter. `canonicalKey` never reaches the HTML. */
+export type ReputationDot = {
+  canonicalKey: string;
+  pseudonym: string;
+  division: PlayerDivision | null;
+  /** null rides the no-reputation strip. */
+  reputation: number | null;
+  perOpp: TargetRate;
+  perPointPer100: number | null;
+  pointsOnField: number;
+};
+
+export type ReputationScatter = {
+  /** Ranked players meeting both sample floors, reputation ascending. */
+  dots: ReputationDot[];
+  /** Active players failing a floor: no rankable reputation or under 20 points on field. */
+  strip: ReputationDot[];
 };
 
 export type TargetingSeason = {
@@ -53,13 +76,9 @@ export type TargetingSeason = {
     targets: number;
     expected: number;
   }>;
-  skillAdjusted: TargetingHeadline;
-  skillBands: Array<{
-    band: "0-20" | "20-40" | "40-60" | "60-80" | "80-100";
-    open: TargetRate;
-    women: TargetRate;
-    ratio: number | null;
-  }>;
+  reputationScatter: ReputationScatter;
+  /** Active players on the no-reputation strip: the data-quality count. */
+  stripPlayers: number;
   teams: Array<{
     team: string;
     open: TargetRate;
@@ -86,9 +105,6 @@ export type TargetingData = {
 /** The smallest sample the renderer calls out as thin. */
 export const TARGETING_MIN_SAMPLE = 20;
 
-const SKILL_BAND_LABELS = ["0-20", "20-40", "40-60", "60-80", "80-100"] as const;
-type SkillBandIndex = 0 | 1 | 2 | 3 | 4;
-
 type RateAccumulator = { targets: number; opportunities: number };
 
 type IdentityGroup = {
@@ -97,8 +113,6 @@ type IdentityGroup = {
   playerIds: number[];
   firstGameId: number;
 };
-
-type CareerSalary = { total: number; points: number };
 
 const emptyRate = (): RateAccumulator => ({ targets: 0, opportunities: 0 });
 
@@ -113,26 +127,6 @@ function rateFrom(accumulator: RateAccumulator): TargetRate {
 function ratio(women: TargetRate, open: TargetRate): number | null {
   if (women.per100 === null || open.per100 === null || open.per100 === 0) return null;
   return women.per100 / open.per100;
-}
-
-/** The midpoint rank among ties, on a 0..100 scale. */
-function percentileRanks(values: Array<{ key: string; value: number }>): Map<string, number> {
-  const sorted = [...values].sort((a, b) => a.value - b.value || a.key.localeCompare(b.key));
-  const ranks = new Map<string, number>();
-  for (let index = 0; index < sorted.length; ) {
-    let end = index + 1;
-    while (end < sorted.length && sorted[end]!.value === sorted[index]!.value) end += 1;
-    const rank = ((index + (end - index - 1) / 2 + 0.5) / sorted.length) * 100;
-    for (let member = index; member < end; member += 1) {
-      ranks.set(sorted[member]!.key, rank);
-    }
-    index = end;
-  }
-  return ranks;
-}
-
-function bandIndex(percentile: number): SkillBandIndex {
-  return Math.min(4, Math.floor(percentile / 20)) as SkillBandIndex;
 }
 
 /**
@@ -209,34 +203,6 @@ function activeGroups(
   return active;
 }
 
-function careerSalary(
-  db: Db,
-  facts: ReturnType<typeof identityFacts>,
-): Map<string, CareerSalary> {
-  const rows = db
-    .prepare(
-      `SELECT p.player_id AS player_id, COALESCE(b.total, 0) AS total, COALESCE(b.points, 0) AS points
-       FROM players p
-       LEFT JOIN player_baselines b ON b.player_id = p.player_id AND b.metric = 'salary'`,
-    )
-    .all() as Array<{ player_id: number; total: number; points: number }>;
-  const career = new Map<string, CareerSalary>();
-  for (const row of rows) {
-    const identity = facts.get(row.player_id);
-    if (identity === undefined) continue;
-    const current = career.get(identity.canonicalKey) ?? { total: 0, points: 0 };
-    current.total += row.total;
-    current.points += row.points;
-    career.set(identity.canonicalKey, current);
-  }
-  return career;
-}
-
-function salaryPerPoint(career: CareerSalary | undefined): number {
-  if (career === undefined || career.points === 0) return 0;
-  return career.total / career.points;
-}
-
 export type TargetingGrade = {
   /** A+ within 5 percent of parity, then A, B, C, D by gap band, or n/a. */
   letter: string;
@@ -271,6 +237,47 @@ function pseudonymMap(groups: Map<string, IdentityGroup>): Map<string, string> {
   const labels = new Map<string, string>();
   ordered.forEach((group, index) => {
     labels.set(group.canonicalKey, `P${String(index + 1).padStart(3, "0")}`);
+  });
+  return labels;
+}
+
+/**
+ * Stable pseudonyms for identities with no known division.
+ *
+ * The P-codes above are assigned over division-known identities only,
+ * and renumbering them to squeeze unknown-division players in would
+ * rewrite every existing page's mapping in one commit. Unknown-division
+ * players instead share the same ordering rule (first appearance, then
+ * key) in their own `U`-code series, so they join the reputation scatter
+ * anonymously without touching a single existing pseudonym.
+ */
+function unknownPseudonymMap(
+  db: Db,
+  facts: Map<number, PlayerIdentityFacts>,
+  known: Map<string, IdentityGroup>,
+): Map<string, string> {
+  const rows = db
+    .prepare(
+      `SELECT a.player_id AS player_id, MIN(p.game_id) AS first_game
+       FROM appearances a
+       JOIN points p ON p.point_id = a.point_id
+       GROUP BY a.player_id`,
+    )
+    .all() as Array<{ player_id: number; first_game: number }>;
+  const firstByCanonical = new Map<string, number>();
+  for (const row of rows) {
+    const identity = facts.get(row.player_id);
+    if (identity === undefined || identity.division !== null) continue;
+    if (known.has(identity.canonicalKey)) continue;
+    const current = firstByCanonical.get(identity.canonicalKey) ?? Number.MAX_SAFE_INTEGER;
+    firstByCanonical.set(identity.canonicalKey, Math.min(current, row.first_game));
+  }
+  const ordered = [...firstByCanonical.entries()].sort(
+    (a, b) => a[1] - b[1] || a[0].localeCompare(b[0]),
+  );
+  const labels = new Map<string, string>();
+  ordered.forEach(([canonicalKey], index) => {
+    labels.set(canonicalKey, `U${String(index + 1).padStart(3, "0")}`);
   });
   return labels;
 }
@@ -465,7 +472,7 @@ function playerRows(
   active: Map<string, IdentityGroup>,
   facts: Map<number, PlayerIdentityFacts>,
   labels: Map<string, string>,
-  percentiles: Map<string, number>,
+  reputations: Map<string, ReputationEntry>,
 ): { throwers: ThrowerTargetingRow[]; receivers: ReceiverTargetingRow[] } {
   type ThrowerAccumulator = {
     throws: number;
@@ -515,7 +522,7 @@ function playerRows(
       throwerRows.push({
         pseudonym: labels.get(canonicalKey) ?? canonicalKey,
         division: group.division,
-        percentile: percentiles.get(canonicalKey) ?? 50,
+        percentile: reputations.get(canonicalKey)?.percentile ?? null,
         throws: thrower.throws,
         womenTargets: thrower.womenTargets,
         openTargets: thrower.openTargets,
@@ -527,7 +534,7 @@ function playerRows(
       receiverRows.push({
         pseudonym: labels.get(canonicalKey) ?? canonicalKey,
         division: group.division,
-        percentile: percentiles.get(canonicalKey) ?? 50,
+        percentile: reputations.get(canonicalKey)?.percentile ?? null,
         asReceiver: rateFrom(receiver),
       });
     }
@@ -539,63 +546,111 @@ function playerRows(
   return { throwers: throwerRows, receivers: receiverRows };
 }
 
-type BandAccumulator = Map<PlayerDivision, Map<SkillBandIndex, RateAccumulator>>;
-
-function bandAccumulator(): BandAccumulator {
-  const bands = new Map<PlayerDivision, Map<SkillBandIndex, RateAccumulator>>();
-  for (const division of ["open", "women"] as const) {
-    bands.set(
-      division,
-      new Map([0, 1, 2, 3, 4].map((index) => [index as SkillBandIndex, emptyRate()])),
-    );
-  }
-  return bands;
-}
-
-function skillBandsForEvents(
-  events: TargetingFacts["events"],
+/** Points on the field per canonical identity in one league: every appearance. */
+function pointsOnField(
+  db: Db,
+  leagueId: number,
   facts: Map<number, PlayerIdentityFacts>,
-  percentiles: Map<string, number>,
-): { bands: TargetingSeason["skillBands"]; accumulator: BandAccumulator } {
-  const bands = bandAccumulator();
-  for (const event of events) {
-    for (const playerId of event.eligibleIds) {
-      const identity = facts.get(playerId);
-      if (identity === undefined || identity.division === null) continue;
-      const band = bandIndex(percentiles.get(identity.canonicalKey) ?? 50);
-      bands.get(identity.division)!.get(band)!.opportunities += 1;
-    }
-    const receiver = facts.get(event.receiverId);
-    if (receiver !== undefined && receiver.division !== null) {
-      const band = bandIndex(percentiles.get(receiver.canonicalKey) ?? 50);
-      bands.get(receiver.division)!.get(band)!.targets += 1;
-    }
+): Map<string, number> {
+  const rows = db
+    .prepare(
+      `SELECT a.player_id AS player_id, COUNT(*) AS points
+       FROM appearances a
+       JOIN points p ON p.point_id = a.point_id
+       JOIN games g ON g.game_id = p.game_id
+       WHERE g.league_id = ?
+       GROUP BY a.player_id`,
+    )
+    .all(leagueId) as Array<{ player_id: number; points: number }>;
+  const byCanonical = new Map<string, number>();
+  for (const row of rows) {
+    const identity = facts.get(row.player_id);
+    if (identity === undefined) continue;
+    byCanonical.set(identity.canonicalKey, (byCanonical.get(identity.canonicalKey) ?? 0) + row.points);
   }
-  const result = SKILL_BAND_LABELS.map((label, index) => {
-    const open = rateFrom(bands.get("open")!.get(index as SkillBandIndex)!);
-    const women = rateFrom(bands.get("women")!.get(index as SkillBandIndex)!);
-    return { band: label, open, women, ratio: ratio(women, open) };
-  });
-  return { bands: result, accumulator: bands };
+  return byCanonical;
 }
 
 /**
- * The skill-adjusted ratio is the opportunity-weighted mean of the five
- * within-division band ratios. It is never the unadjusted ratio restated.
+ * Every canonical identity active in the league (at least one
+ * line_changed = 0 appearance), division or not: the scatter includes
+ * unknown-division players, which the thrower/receiver tables cannot.
  */
-function weightedSkillRatio(bands: BandAccumulator): number | null {
-  let weighted = 0;
-  let weight = 0;
-  for (let index = 0 as SkillBandIndex; index <= 4; index = (index + 1) as SkillBandIndex) {
-    const open = bands.get("open")!.get(index)!;
-    const women = bands.get("women")!.get(index)!;
-    if (open.opportunities === 0 || women.opportunities === 0) continue;
-    const bandRatio = (women.targets / women.opportunities) / (open.targets / open.opportunities);
-    if (!Number.isFinite(bandRatio)) continue;
-    weighted += bandRatio * (open.opportunities + women.opportunities);
-    weight += open.opportunities + women.opportunities;
+function activeKeyDivisions(
+  db: Db,
+  leagueId: number,
+  facts: Map<number, PlayerIdentityFacts>,
+): Map<string, PlayerDivision | null> {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT a.player_id AS player_id
+       FROM appearances a
+       JOIN points p ON p.point_id = a.point_id
+       JOIN games g ON g.game_id = p.game_id
+       WHERE g.league_id = ? AND a.line_changed = 0`,
+    )
+    .all(leagueId) as Array<{ player_id: number }>;
+  const byCanonical = new Map<string, PlayerDivision | null>();
+  for (const row of rows) {
+    const identity = facts.get(row.player_id);
+    if (identity === undefined) continue;
+    if (!byCanonical.has(identity.canonicalKey)) {
+      byCanonical.set(identity.canonicalKey, identity.division);
+    }
   }
-  return weight > 0 ? weighted / weight : null;
+  return byCanonical;
+}
+
+/**
+ * The reputation scatter for one season: one dot per active identity,
+ * split into ranked dots (both sample floors met) and the strip (no
+ * rankable reputation, or under 20 points on the field). Ranked dots
+ * sort by reputation so the renderer can band them without re-sorting.
+ */
+function buildReputationScatter(
+  events: TargetingFacts["events"],
+  activeKeys: Map<string, PlayerDivision | null>,
+  facts: Map<number, PlayerIdentityFacts>,
+  labels: Map<string, string>,
+  reputations: Map<string, ReputationEntry>,
+  onField: Map<string, number>,
+): { scatter: ReputationScatter; stripCount: number } {
+  type Accumulator = { targets: number; opportunities: number };
+  const receivers = new Map<string, Accumulator>();
+  for (const canonicalKey of activeKeys.keys()) receivers.set(canonicalKey, { targets: 0, opportunities: 0 });
+  for (const event of events) {
+    const receiverIdentity = facts.get(event.receiverId);
+    if (receiverIdentity !== undefined) {
+      receivers.get(receiverIdentity.canonicalKey)!.targets += 1;
+    }
+    for (const playerId of event.eligibleIds) {
+      const identity = facts.get(playerId);
+      if (identity === undefined) continue;
+      receivers.get(identity.canonicalKey)!.opportunities += 1;
+    }
+  }
+
+  const dots: ReputationDot[] = [];
+  const strip: ReputationDot[] = [];
+  for (const [canonicalKey, division] of activeKeys) {
+    const receiver = receivers.get(canonicalKey)!;
+    const points = onField.get(canonicalKey) ?? 0;
+    const reputation = reputations.get(canonicalKey)?.percentile ?? null;
+    const dot: ReputationDot = {
+      canonicalKey,
+      pseudonym: labels.get(canonicalKey) ?? canonicalKey,
+      division,
+      reputation,
+      perOpp: rateFrom(receiver),
+      perPointPer100: points > 0 ? ((receiver.targets / points) * 100) : null,
+      pointsOnField: points,
+    };
+    if (reputation !== null && points >= TARGETING_MIN_SAMPLE) dots.push(dot);
+    else strip.push(dot);
+  }
+  dots.sort((a, b) => a.reputation! - b.reputation! || a.canonicalKey.localeCompare(b.canonicalKey));
+  strip.sort((a, b) => a.canonicalKey.localeCompare(b.canonicalKey));
+  return { scatter: { dots, strip }, stripCount: strip.length };
 }
 
 /**
@@ -613,34 +668,31 @@ export function buildTargetingSeason(
   const identityByPlayer = identityFacts(db, identities);
   const allGroups = identityGroups(db, identities).groups;
   const active = activeGroups(db, leagueId, identityByPlayer);
-  const labels = pseudonymMap(allGroups);
-  const career = careerSalary(db, identityByPlayer);
-  const percentileValues = [...active.entries()].map(([canonicalKey, group]) => ({
-    key: canonicalKey,
-    value: salaryPerPoint(career.get(canonicalKey)),
-  }));
-  const openValues = percentileValues.filter((entry) => active.get(entry.key)!.division === "open");
-  const womenValues = percentileValues.filter((entry) => active.get(entry.key)!.division === "women");
-  const percentiles = new Map<string, number>([
-    ...percentileRanks(openValues),
-    ...percentileRanks(womenValues),
+  const labels = new Map<string, string>([
+    ...pseudonymMap(allGroups),
+    ...unknownPseudonymMap(db, identityByPlayer, allGroups),
   ]);
+  const reputations = reputationsForSeason(db, leagueId, identities);
 
   const events = facts.events.filter((event) => event.leagueId === leagueId);
   const unadjustedCore = headlineForEvents(events, identityByPlayer).headline;
   const genderFlows = genderFlowsForEvents(events, identityByPlayer);
-  const bands = skillBandsForEvents(events, identityByPlayer, percentiles);
-  const skillAdjusted: TargetingHeadline = {
-    ...unadjustedCore,
-    ratio: weightedSkillRatio(bands.accumulator),
-  };
 
-  const rows = playerRows(events, active, identityByPlayer, labels, percentiles);  return {
+  const rows = playerRows(events, active, identityByPlayer, labels, reputations);
+  const scatter = buildReputationScatter(
+    events,
+    activeKeyDivisions(db, leagueId, identityByPlayer),
+    identityByPlayer,
+    labels,
+    reputations,
+    pointsOnField(db, leagueId, identityByPlayer),
+  );
+  return {
     leagueId,
     unadjusted: unadjustedCore,
     genderFlows,
-    skillAdjusted,
-    skillBands: bands.bands,
+    reputationScatter: scatter.scatter,
+    stripPlayers: scatter.stripCount,
     teams: teamBreakdown(db, leagueId, events, identityByPlayer, names),
     mergedTeamVariants: names.mergedVariants.get(leagueId) ?? 0,
     throwers: rows.throwers,
@@ -654,6 +706,11 @@ export function buildTargetingData(db: Db, identities: PlayerIdentityMap): Targe
   const leagueIds = db
     .prepare("SELECT DISTINCT league_id FROM games ORDER BY league_id")
     .all() as Array<{ league_id: number }>;
+  // The season_skill rows for leagues the store holds are recomputed on
+  // every build, so a new ingest feeds the next report's reputations
+  // without any separate step. The table is the preview feature's own
+  // (like synergy_history), which is the only write the preview makes.
+  refreshSeasonSkillFromStore(db);
   const facts = targetFacts(db, identities);
   const teamNames = buildTeamNames(db, loadTeamIdentities());
   const seasons = leagueIds.map((row) => buildTargetingSeason(db, row.league_id, facts, identities, teamNames));

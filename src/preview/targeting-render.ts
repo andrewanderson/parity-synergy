@@ -375,7 +375,6 @@ function seasonSection(season: TargetingSeason): string {
     ["Lines with no eligible receiver excluded", count(quality.noEligibleReceivers)],
     ["Unknown throwers excluded", count(quality.unresolvedThrowers)],
     ["Unknown receivers excluded", count(quality.unresolvedReceivers)],
-    ["Unknown eligible players without opportunities", count(quality.unresolvedEligiblePlayers)],
     ["Tentative overlay identities in this season", count(quality.tentativeIdentities)],
     ["Team name variants merged", count(season.mergedTeamVariants)],
   ].map(([label, value]) => `<tr><td>${escapeXml(label)}</td>${numCell(value, null)}</tr>`);

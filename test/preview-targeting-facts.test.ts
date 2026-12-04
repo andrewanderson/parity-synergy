@@ -102,7 +102,6 @@ describe("targetFacts", () => {
       noEligibleReceivers: 0,
       unresolvedThrowers: 0,
       unresolvedReceivers: 0,
-      unresolvedEligiblePlayers: 1,
       tentativeIdentities: 0,
     });
 
@@ -115,7 +114,7 @@ describe("targetFacts", () => {
     expect(completed.eventIndex).toBe(0);
     expect(completed.throwerId).toBe(idFor("Thrower"));
     expect(completed.receiverId).toBe(idFor("Receiver"));
-    expect(completed.eligibleIds).toEqual([idFor("Receiver"), idFor("OpenPeer")]);
+    expect(completed.eligibleIds).toEqual([idFor("Receiver"), idFor("OpenPeer"), idFor("UnknownPeer")]);
 
     const dropped = facts.events[1]!;
     expect(dropped.eventIndex).toBe(0);
@@ -154,7 +153,6 @@ describe("targetFacts", () => {
     expect(facts.events[0]!.eligibleIds).toEqual([
       db.prepare("SELECT player_id FROM players WHERE name = 'Receiver'").pluck().get() as number,
     ]);
-    expect(facts.quality.unresolvedEligiblePlayers).toBe(0);
     db.close();
   });
 
@@ -180,7 +178,6 @@ describe("targetFacts", () => {
     expect(facts.events).toHaveLength(0);
     expect(facts.quality.unresolvedThrowers).toBe(1);
     expect(facts.quality.unresolvedReceivers).toBe(0);
-    expect(facts.quality.unresolvedEligiblePlayers).toBe(0);
     db.close();
   });
 
@@ -206,7 +203,6 @@ describe("targetFacts", () => {
     expect(facts.events).toHaveLength(0);
     expect(facts.quality.unresolvedReceivers).toBe(1);
     expect(facts.quality.unresolvedThrowers).toBe(0);
-    expect(facts.quality.unresolvedEligiblePlayers).toBe(0);
     expect(facts.quality.noEligibleReceivers).toBe(0);
     db.close();
   });
