@@ -398,7 +398,9 @@ Added 2026-12-03, revised from the grading conversation with the report's reader
 - Then: anonymized thrower and receiver tables sortable and filterable by division and percentile, and a data-quality section.
 - Last: the relative-skill bands presented as the level-2 analysis, answering "does similar skill close the gap?".
 - Player pseudonyms are stable across seasons and derived from the canonical identity. Percentiles change by season.
-- Teams keep their real names. A player's team is still a property of a point, as in 6.3.
+- Teams carry stable T-code labels (T001, T002, ...) instead of real names, derived from the canonical team name across every season, ordered by first appearance like the player pseudonyms. The real-name mapping stays outside the HTML; the `whichteam` script resolves a T-code from a captain's name.
+- Team name variants merge before labelling: a bare name ("bop it!") and a captain variant ("bop it! (Ben)") in the same league are one team. The rule is conservative and per league; a bare name with no captain variant in its own league stays separate, and two captains sharing a base name never merge. Each season's data-quality table reports the count as "Team name variants merged", which is the detector for future instances.
+- A player's team is still a property of a point, as in 6.3.
 
 ## 7. MCP tool surface
 
@@ -498,7 +500,9 @@ Added and implemented 2026-11-30.
 - Equal targeting means every eligible non-thrower on the recorded line is equally likely to be the target. Field time is not a denominator: every line is 4 Open : 2 Women, and the eligible-receiver pool handles the shape.
 - Level 1 is that equal-targeting comparison. Level 2 adds relative skill, with career salary per point as the proxy and percentiles computed separately within Open and Women among each season's players. The proxy is the whole-store career figure, not a career-to-date value. The user chose salary per point over career-total salary because total rewards games played.
 - The skill-adjusted ratio is a separate headline, never blended into the unadjusted one.
-- The report is anonymized at the player level: pseudonyms are stable across seasons, and the real-name mapping stays outside the HTML. Teams keep their names.
+- The report is anonymized at the player level: pseudonyms are stable across seasons, and the real-name mapping stays outside the HTML. (Teams originally kept their names; revised 2026-12-03, below.)
+
+Revised 2026-12-03, at the reader's request: teams are now obfuscated too, with stable T-code labels in place of real names, so the page can be shared without exposing rosters. The `scripts\whichteam.ts` script de-obfuscates: pass a captain's name and it prints that captain's teams, their T-codes, and the seasons they appear in; with no argument it prints the whole mapping. League 23's bare and captain-named duplicates ("Pop-o-matic Trouble Bubble", "bop it!") were merged before labels were assigned, and the merge rule plus its data-quality count are the durable detector for future instances.
 - Percentiles are legitimate here and banned in the synergy rating surfaces (6.3). They are a different measure: relative skill among a season's players, not a published rating percentile.
 
 ### 9.10 Shared player identity overlay

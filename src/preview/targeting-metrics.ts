@@ -6,6 +6,7 @@ import {
   type PlayerIdentityFacts,
   type TargetingFacts,
 } from "./targeting-facts.js";
+import { buildTeamNames, type TeamNames } from "./team-names.js";
 
 /**
  * One rate: targets divided by that division's own eligible-receiver
@@ -70,6 +71,8 @@ export type TargetingSeason = {
     /** Recorded targets attributed to this team; the sum of genderFlows. */
     passes: number;
   }>;
+  /** Raw team names merged into a captain variant within this league. */
+  mergedTeamVariants: number;
   throwers: ThrowerTargetingRow[];
   receivers: ReceiverTargetingRow[];
   quality: TargetingFacts["quality"];
@@ -375,8 +378,11 @@ function teamBreakdown(
   leagueId: number,
   events: TargetingFacts["events"],
   facts: Map<number, PlayerIdentityFacts>,
+  names: TeamNames,
 ): TargetingSeason["teams"] {
   const teams = pointTeams(db, leagueId);
+  const canonicalFor = (raw: string): string =>
+    names.canonical.get(leagueId)?.get(raw) ?? raw;
   const byTeam = new Map<
     string,
     {
@@ -390,8 +396,9 @@ function teamBreakdown(
   >();
   for (const event of events) {
     const pointTeam = teams.get(event.pointId);
-    const team = event.line === "offense" ? pointTeam?.offense : pointTeam?.defense;
-    if (team === undefined || team === null) continue;
+    const rawTeam = event.line === "offense" ? pointTeam?.offense : pointTeam?.defense;
+    if (rawTeam === undefined || rawTeam === null) continue;
+    const team = canonicalFor(rawTeam);
     let accumulator = byTeam.get(team);
     if (accumulator === undefined) {
       accumulator = {
@@ -435,11 +442,11 @@ function teamBreakdown(
     accumulator.expectedEvents += 1;
   }
   return [...byTeam.entries()]
-    .map(([team, accumulator]) => {
+    .map(([canonicalName, accumulator]) => {
       const open = rateFrom(accumulator.open);
       const women = rateFrom(accumulator.women);
       return {
-        team,
+        team: names.label.get(canonicalName) ?? canonicalName,
         open,
         women,
         ratio: ratio(women, open),
@@ -599,7 +606,9 @@ export function buildTargetingSeason(
   leagueId: number,
   facts: TargetingFacts,
   identities: PlayerIdentityMap,
+  teamNames?: TeamNames,
 ): TargetingSeason {
+  const names = teamNames ?? buildTeamNames(db);
   const identityByPlayer = identityFacts(db, identities);
   const allGroups = identityGroups(db, identities).groups;
   const active = activeGroups(db, leagueId, identityByPlayer);
@@ -631,7 +640,8 @@ export function buildTargetingSeason(
     genderFlows,
     skillAdjusted,
     skillBands: bands.bands,
-    teams: teamBreakdown(db, leagueId, events, identityByPlayer),
+    teams: teamBreakdown(db, leagueId, events, identityByPlayer, names),
+    mergedTeamVariants: names.mergedVariants.get(leagueId) ?? 0,
     throwers: rows.throwers,
     receivers: rows.receivers,
     quality: facts.qualityByLeague.get(leagueId) ?? facts.quality,
@@ -644,6 +654,7 @@ export function buildTargetingData(db: Db, identities: PlayerIdentityMap): Targe
     .prepare("SELECT DISTINCT league_id FROM games ORDER BY league_id")
     .all() as Array<{ league_id: number }>;
   const facts = targetFacts(db, identities);
-  const seasons = leagueIds.map((row) => buildTargetingSeason(db, row.league_id, facts, identities));
+  const teamNames = buildTeamNames(db);
+  const seasons = leagueIds.map((row) => buildTargetingSeason(db, row.league_id, facts, identities, teamNames));
   return { seasons };
 }

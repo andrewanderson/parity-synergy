@@ -31,7 +31,7 @@ const season: TargetingSeason = {
   ],
   teams: [
     {
-      team: "Hammer Time",
+      team: "T001",
       open: { targets: 50, opportunities: 250, per100: 20 },
       women: { targets: 40, opportunities: 125, per100: 32 },
       ratio: 1.6,
@@ -79,6 +79,7 @@ const season: TargetingSeason = {
     unresolvedEligiblePlayers: 3,
     tentativeIdentities: 1,
   },
+  mergedTeamVariants: 2,
 };
 
 describe("renderTargetingPage", () => {
@@ -102,9 +103,10 @@ describe("renderTargetingPage", () => {
     expect(html).toContain("0.4");
   });
 
-  it("keeps seasons separate and teams named", () => {
+  it("keeps seasons separate and teams labelled", () => {
     expect(html).toContain("Season 21");
-    expect(html).toContain("Hammer Time");
+    expect(html).toContain("T001");
+    expect(html).not.toContain("Hammer Time");
   });
 
   it("puts the most recent season first, leftmost and default open", () => {
@@ -252,7 +254,7 @@ describe("renderTargetingPage", () => {
 
   it("renders an unavailable team grade without a bar", () => {
     const teams = [...season.teams, {
-      team: "Spare Team",
+      team: "T002",
       open: { targets: 0, opportunities: 0, per100: null },
       women: { targets: 0, opportunities: 0, per100: null },
       ratio: null,
@@ -265,7 +267,13 @@ describe("renderTargetingPage", () => {
     const section = html2.slice(html2.indexOf('<h3>Teams</h3>'));
     expect(section).toContain('data-grade="n/a"');
     expect(section).toContain("Rate unavailable for this team");
-    expect(section.slice(section.indexOf("Spare Team"), section.indexOf("Spare Team") + 1200)).not.toContain('class="rc-track"');
+    expect(section.slice(section.indexOf("T002"), section.indexOf("T002") + 1200)).not.toContain('class="rc-track"');
+  });
+
+  it("discloses merged team-name variants in the quality table", () => {
+    const quality = html.slice(html.indexOf("<h3>Data quality</h3>"), html.indexOf("<h3>Level 2"));
+    expect(quality).toContain("Team name variants merged");
+    expect(quality).toContain(">2</td>");
   });
 
   it("gives the season's see-saw bar a hover card like the team rows have", () => {

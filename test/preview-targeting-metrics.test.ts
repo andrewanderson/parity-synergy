@@ -3,6 +3,10 @@ import type { PlayerIdentityMap } from "parity-mcp/data/identity";
 import { buildFixtureStore, type FixtureGame } from "./fixtures/fixture-store.js";
 import { targetFacts, type TargetingFacts } from "../src/preview/targeting-facts.js";
 import { buildTargetingSeason, targetingGrade } from "../src/preview/targeting-metrics.js";
+import type { TeamNames } from "../src/preview/team-names.js";
+
+/** A mapping that changes nothing, so tests can pin raw team names. */
+const rawTeamNames = (): TeamNames => ({ canonical: new Map(), label: new Map(), mergedVariants: new Map() });
 
 function identityMap(entries: Array<[name: string, division: "open" | "women"]>): PlayerIdentityMap {
   return new Map(
@@ -191,7 +195,7 @@ describe("buildTargetingSeason", () => {
       },
       qualityByLeague: new Map(),
     };
-    const season = buildTargetingSeason(db, 9, facts, identities);
+    const season = buildTargetingSeason(db, 9, facts, identities, rawTeamNames());
     expect(season.teams[0]!.team).toBe("Away");
     db.close();
   });
@@ -294,7 +298,7 @@ describe("buildTargetingSeason", () => {
       db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
     }
     const identities = identityMap(FLOW_DIVISIONS);
-    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities, rawTeamNames());
     const home = season.teams.find((row) => row.team === "Home");
     const away = season.teams.find((row) => row.team === "Away");
     expect(home!.genderFlows).toEqual({ openOpen: 0, openWomen: 1, womenOpen: 1, womenWomen: 0 });
@@ -310,7 +314,7 @@ describe("buildTargetingSeason", () => {
       db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
     }
     const identities = identityMap(FLOW_DIVISIONS);
-    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities, rawTeamNames());
     const home = season.teams.find((row) => row.team === "Home")!;
     const away = season.teams.find((row) => row.team === "Away")!;
     // Point 1: thrower Open, eligible [W, O, W] -> O->O 1/3, O->W 2/3.
@@ -321,6 +325,58 @@ describe("buildTargetingSeason", () => {
     expect(home.expectedFlows.womenOpen).toBeCloseTo(1, 6);
     expect(home.expectedFlows.womenWomen).toBe(0);
     expect(away.expectedFlows).toEqual({ openOpen: 0, openWomen: 0, womenOpen: 1, womenWomen: 0 });
+    db.close();
+  });
+
+  it("merges a bare team and its captain variant into one labelled team", () => {
+    const db = buildFixtureStore([
+      {
+        league: 9,
+        week: 1,
+        points: [
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "ReceiverW", rules: [["CATCH", 500, 0]] },
+              { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+            ],
+            defense: [],
+          },
+          {
+            offense: [
+              { player: "Thrower", rules: [["COMPLETION", 500, 0]] },
+              { player: "ReceiverW", rules: [["CATCH", 500, 0]] },
+              { player: "OpenPeer", rules: [["HOLD", 1000, 1]] },
+            ],
+            defense: [],
+          },
+        ],
+      },
+    ]);
+    db.prepare("UPDATE points SET offense_team = 'Bare Team', defense_team = 'Bare Team' WHERE point_id = 1").run();
+    db.prepare("UPDATE points SET offense_team = 'Bare Team (Cap)', defense_team = 'Bare Team (Cap)' WHERE point_id = 2").run();
+    for (const [name, division] of [
+      ["Thrower", "open"],
+      ["ReceiverW", "women"],
+      ["OpenPeer", "open"],
+    ] as const) {
+      db.prepare("UPDATE players SET division = ? WHERE name = ?").run(division, name);
+    }
+    const identities = identityMap([
+      ["Thrower", "open"],
+      ["ReceiverW", "women"],
+      ["OpenPeer", "open"],
+    ]);
+    const season = buildTargetingSeason(db, 9, targetFacts(db, identities), identities);
+    expect(season.teams).toHaveLength(1);
+    const team = season.teams[0]!;
+    expect(team.team).toBe("T001");
+    expect(team.genderFlows).toEqual({ openOpen: 0, openWomen: 2, womenOpen: 0, womenWomen: 0 });
+    expect(team.passes).toBe(2);
+    expect(team.open).toEqual({ targets: 0, opportunities: 2, per100: 0 });
+    expect(team.women).toEqual({ targets: 2, opportunities: 2, per100: 100 });
+    expect(team.expectedFlows.openWomen).toBeCloseTo(1, 6);
+    expect(season.mergedTeamVariants).toBe(1);
     db.close();
   });
 
