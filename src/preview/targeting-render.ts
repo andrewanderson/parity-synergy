@@ -102,14 +102,11 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .legend { display: inline-flex; gap: 12px; margin-left: 10px; font-size: 12px; color: var(--muted); }
 .legend-open, .legend-women, .legend-unknown { display: inline-flex; align-items: center; gap: 3px; }
 .scatter-wrap svg { background: #ffffff; border: 1px solid var(--line); border-radius: 8px; display: block; }
-.scatter-wrap .strip-lane svg { margin-top: 4px; }
-.dot-open { fill: #1b6ac9; stroke: none; }
-.dot-women { fill: #c2410c; stroke: none; }
-.dot-unknown { fill: #8c959f; }
-.band-open { stroke: #1b6ac9; fill: #1b6ac9; }
-.band-women { stroke: #c2410c; fill: #c2410c; }
-.strip-lane .dot-open { fill: #1b6ac9; }
-.strip-lane .dot-women { fill: #c2410c; }
+.dot-open { fill: #4477aa; stroke: none; }
+.dot-women { fill: #cc6677; stroke: none; }
+.dot-unknown { fill: #9aa1a9; }
+.band-open { stroke: #4477aa; fill: #4477aa; }
+.band-women { stroke: #cc6677; fill: #cc6677; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
@@ -411,10 +408,10 @@ function seasonSection(season: TargetingSeason): string {
     <p class="muted">Each dot is one player this season. The x position is their reputation: the
     recency-weighted percentile of salary per point over the three seasons before this one (nothing
     from this season). Players with no rankable history, or under 20 points on the field, sit in the
-    lane below the chart instead of a fake middle position. In each reputation band the dashed
-    measure lines show that band's combined Open rate and combined Women rate, each in its
-    division's colour (Open triangles, Women circles, grey circles for an unknown division). Hover
-    any dot for both rates and samples.</p>
+    column at the right instead of a fake middle position. In each reputation band a dashed measure
+    line per division shows that band's combined rate for Open players and for Women players, in
+    the division's colour (Open triangles, Women circles, grey circles for an unknown division).
+    Hover a line for its band, rate, and player count; hover any dot for both rates and samples.</p>
     ${renderReputationScatter(season.reputationScatter, season.leagueId)}
   </section>`;
 }

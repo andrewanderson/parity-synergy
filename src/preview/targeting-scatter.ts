@@ -2,16 +2,16 @@ import { escapeXml } from "./charts.js";
 import type { ReputationScatter } from "./targeting-metrics.js";
 
 /**
- * The reputation scatter: one chart per season panel, self-contained like
+ * The reputation scatter: one SVG per season panel, self-contained like
  * every other surface on the page (spec 6.3).
  *
  * Both y modes are drawn: one dot layer and one quintile step per
  * division per rate denominator, and the page's toggle script flips
  * between them. Layer visibility, the y-axis labels, and the toggle
  * pills are wired by `data-` attributes so the script never needs to
- * know the geometry. Players without a rankable reputation live in their
- * own lane below the chart, spread out horizontally, so nothing overlaps
- * a hover.
+ * know the geometry. Players without a rankable reputation sit in a
+ * gutter column at the right: same y axis as everything else, jittered
+ * horizontally so the dots never stack into an unhoverable pile.
  */
 
 const WIDTH = 660;
@@ -22,9 +22,9 @@ const PAD_TOP = 14;
 const PLOT_WIDTH = 440;
 /** Fixed y scales: both rates read against a stable 0-100 axis per mode. */
 const Y_MAX = { opportunities: 40, points: 100 } as const;
-/** The no-reputation lane below the chart: a compact rate ruler. */
-const LANE_HEIGHT = 96;
-const LANE_PAD = 14;
+/** The no-reputation gutter sits to the right of the plot, past a gap. */
+const STRIP_GAP = 16;
+const STRIP_WIDTH = 64;
 
 type RateMode = "opportunities" | "points";
 
@@ -32,6 +32,9 @@ type ScatterDot = ReputationScatter["dots"][number];
 
 const divisionWord = (division: ScatterDot["division"]): string =>
   division === "open" ? "Open" : division === "women" ? "Woman" : "Unknown division";
+
+const denominatorWord = (mode: RateMode): string =>
+  mode === "opportunities" ? "opportunities" : "points on field";
 
 function ordinal(percentile: number): string {
   const whole = Math.round(percentile);
@@ -56,6 +59,7 @@ function decimal(value: number, places: number): string {
 }
 
 const xFor = (percentile: number): number => PAD_LEFT + (percentile / 100) * PLOT_WIDTH;
+const STRIP_X0 = PAD_LEFT + PLOT_WIDTH + STRIP_GAP;
 
 function yFor(mode: RateMode, value: number): number {
   const height = HEIGHT - PAD_BOTTOM - PAD_TOP;
@@ -87,9 +91,9 @@ const isDivision = (division: ScatterDot["division"]): division is Division =>
 /**
  * One division's quintile step for one mode: each reputation band's
  * combined rate among that division's band members, drawn as a
- * horizontal run across the band in the division's colour. A band's
- * rate divides the band's summed targets by its summed denominator
- * (opportunities or points on field), so the line never averages rates.
+ * horizontal run across the band in the division's colour. The rate is
+ * not printed on the chart: a transparent wide hit path over the run
+ * carries a hover title with the band, the rate, and who contributed.
  */
 function stepLayer(scatter: ReputationScatter, mode: RateMode, division: Division): string {
   const runs: string[] = [];
@@ -111,14 +115,21 @@ function stepLayer(scatter: ReputationScatter, mode: RateMode, division: Divisio
     const x0 = xFor(band * 20);
     const x1 = xFor((band + 1) * 20);
     const y = yFor(mode, rate);
+    const d = `M ${x0} ${y.toFixed(1)} L ${x1} ${y.toFixed(1)}`;
+    const title = `<title>${escapeXml(
+      `${divisionWord(division)} · reputation ${band * 20}-${(band + 1) * 20} · ` +
+        `${decimal(rate, 1)} targets per 100 ${denominatorWord(mode)} · ` +
+        `${members.length} player${members.length === 1 ? "" : "s"} · ` +
+        `${targets} targets / ${denominator} ${denominatorWord(mode)}`,
+    )}</title>`;
     runs.push(
-      `<path d="M ${x0} ${y.toFixed(1)} L ${x1} ${y.toFixed(1)}" stroke-width="2.5"/>` +
-        `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${decimal(rate, 1)}</text>`,
+      `<path d="${d}" stroke-width="2"/>` +
+        `<path d="${d}" stroke-width="10" stroke="transparent" fill="none" pointer-events="stroke">${title}</path>`,
     );
   }
   if (runs.length === 0) return "";
   const hidden = mode === "points" ? ' style="display:none"' : "";
-  return `<g class="band-step band-${division}" data-step-layer="${mode}" font-size="10"${hidden}>${runs.join("")}</g>`;
+  return `<g class="band-step band-${division}" data-step-layer="${mode}"${hidden}>${runs.join("")}</g>`;
 }
 
 function dotMarks(scatter: ReputationScatter, mode: RateMode): string {
@@ -129,7 +140,23 @@ function dotMarks(scatter: ReputationScatter, mode: RateMode): string {
     if (value === null) continue;
     marks.push(marker(dot, cx, yFor(mode, value)));
   }
+  // Strip dots share the chart's y axis; their x is jittered across the
+  // gutter (deterministic slots, never an axis) so the column never
+  // stacks into an unhoverable pile.
+  stripDots(scatter, mode, marks);
   return marks.join("");
+}
+
+function stripDots(scatter: ReputationScatter, mode: RateMode, marks: string[]): void {
+  const strip = scatter.strip;
+  if (strip.length === 0) return;
+  strip.forEach((dot, index) => {
+    const value = mode === "opportunities" ? dot.perOpp.per100 : dot.perPointPer100;
+    if (value === null) return;
+    const cx = STRIP_X0 + ((index + 0.5) / strip.length) * STRIP_WIDTH;
+    const cy = yFor(mode, Math.min(value, Y_MAX[mode]));
+    marks.push(marker(dot, cx, cy));
+  });
 }
 
 function yAxisLabels(mode: RateMode): string {
@@ -150,49 +177,12 @@ function yAxisLabels(mode: RateMode): string {
     `</g>`;
 }
 
-/**
- * The no-reputation lane: the season's strip players in one compact row
- * below the chart, spread horizontally so every dot is hoverable, each
- * dot's height on the same rate scale as the chart above. The lane's x
- * has no meaning: these players have no percentile to place them at.
- */
-function stripLane(scatter: ReputationScatter, mode: RateMode): string {
-  const strip = scatter.strip;
-  if (strip.length === 0) return "";
-  const laneTop = LANE_PAD;
-  const laneBottom = LANE_HEIGHT - LANE_PAD;
-  const marks: string[] = [];
-  const width = PLOT_WIDTH;
-  strip.forEach((dot, index) => {
-    const cx = PAD_LEFT + ((index + 0.5) / strip.length) * width;
-    for (const layer of ["opportunities", "points"] as const) {
-      const value = layer === "opportunities" ? dot.perOpp.per100 : dot.perPointPer100;
-      if (value === null) continue;
-      const rate = Math.min(value, Y_MAX[layer]);
-      const cy = laneBottom - (rate / Y_MAX[layer]) * (laneBottom - laneTop);
-      marks.push(
-        `<g data-dot-layer="${layer}"${layer === "points" ? ' style="display:none"' : ""}>${marker(dot, cx, cy)}</g>`,
-      );
-    }
-  });
-  const baseline = `<line x1="${PAD_LEFT}" y1="${laneBottom}" x2="${PAD_LEFT + width}" y2="${laneBottom}" stroke="currentColor" stroke-opacity="0.35"/>`;
-  const title = `<text class="strip-title" x="${PAD_LEFT}" y="${laneTop - 3}" font-size="10" fill="currentColor">No reputation yet</text>`;
-  const scale = `<text data-y-tick="${mode}" x="${PAD_LEFT - 6}" y="${laneTop + 3}" font-size="9" fill="currentColor" text-anchor="end">${Y_MAX[mode]}</text>` +
-    `<text data-y-tick="${mode}" x="${PAD_LEFT - 6}" y="${laneBottom + 3}" font-size="9" fill="currentColor" text-anchor="end">0</text>`;
-  return `<div class="strip-lane" data-strip-lane="lane-${mode}">\n  <svg viewBox="0 0 ${WIDTH} ${LANE_HEIGHT + 12}" style="width:100%;height:auto" role="img" aria-label="Players with no rankable reputation">${title}${baseline}${scale}${marks.join("")}</svg>\n</div>`;
-}
-
-function stripLanes(scatter: ReputationScatter): string {
-  if (scatter.strip.length === 0) return "";
-  return stripLane(scatter, "opportunities") + stripLane(scatter, "points");
-}
-
 const legend = `<span class="legend"><span class="legend-open">&#9650; Open</span><span class="legend-women">&#9679; Women</span><span class="legend-unknown">&#9675; unknown division</span></span>`;
 
 /**
- * One season's scatter. The no-reputation lane renders only when the
- * season has unranked players; the axis labels for both modes are always
- * in the markup so the toggle never has to build anything.
+ * One season's scatter. The gutter renders only when the season has
+ * unranked players; the axis labels for both modes are always in the
+ * markup so the toggle never has to build anything.
  */
 export function renderReputationScatter(scatter: ReputationScatter, leagueId: number): string {
   const height = HEIGHT - PAD_BOTTOM - PAD_TOP;
@@ -210,6 +200,10 @@ export function renderReputationScatter(scatter: ReputationScatter, leagueId: nu
         `<text data-x-tick="${tick}" x="${xFor(tick)}" y="${HEIGHT - PAD_BOTTOM + 14}" text-anchor="middle" font-size="10">${tick}</text>`,
     )
     .join("");
+  const stripBlock = scatter.strip.length === 0
+    ? ""
+    : `<line data-strip-divider x1="${PAD_LEFT + PLOT_WIDTH + STRIP_GAP / 2}" y1="${PAD_TOP}" x2="${PAD_LEFT + PLOT_WIDTH + STRIP_GAP / 2}" y2="${HEIGHT - PAD_BOTTOM}" stroke-dasharray="3 3"/>` +
+      `<text data-strip-label x="${STRIP_X0 + STRIP_WIDTH / 2}" y="${PAD_TOP + 9}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.65">no reputation yet</text>`;
   const yLabelPositions = { x: 14, y: PAD_TOP + height / 2 };
   return `<div class="scatter-wrap" data-scatter="scatter-${leagueId}">
   <div class="toolbar scatter-toggle">
@@ -220,6 +214,7 @@ export function renderReputationScatter(scatter: ReputationScatter, leagueId: nu
   <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" style="width:100%;height:auto" role="img" aria-label="Targeting rate against reputation percentile">
     ${axis}
     ${bandEdges}
+    ${stripBlock}
     ${ticks}
     <text x="${PAD_LEFT + PLOT_WIDTH / 2}" y="${HEIGHT - 6}" text-anchor="middle" font-size="11">reputation percentile</text>
     <text data-y-label="opportunities" x="${yLabelPositions.x}" y="${yLabelPositions.y}" text-anchor="middle" font-size="11" transform="rotate(-90 ${yLabelPositions.x} ${yLabelPositions.y})">targets per 100 opportunities</text>
@@ -233,6 +228,5 @@ export function renderReputationScatter(scatter: ReputationScatter, leagueId: nu
     ${stepLayer(scatter, "points", "open")}
     ${stepLayer(scatter, "points", "women")}
   </svg>
-  ${stripLanes(scatter)}
 </div>`;
 }

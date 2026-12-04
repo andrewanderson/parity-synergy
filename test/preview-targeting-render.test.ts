@@ -249,8 +249,8 @@ describe("renderTargetingPage", () => {
 
   it("draws one scatter with band edges, division step lines, and shared tick labels", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
-    // One main chart svg plus one lane svg per mode that has strip dots.
-    expect(section.match(/<svg/g)).toHaveLength(3);
+    // One chart: the no-reputation players share this svg's y axis.
+    expect(section.match(/<svg/g)).toHaveLength(1);
     // Ticks under the quintile edges, exactly 0..100 by 20.
     const ticks = [...section.matchAll(/data-x-tick="([\d.]+)"/g)].map((match) => Number(match[1]));
     expect(ticks).toEqual([0, 20, 40, 60, 80, 100]);
@@ -274,19 +274,33 @@ describe("renderTargetingPage", () => {
     expect(points).toEqual(["0", "25", "50", "75", "100"]);
   });
 
-  it("spreads the no-reputation players across a lane below the chart", () => {
+  it("keeps the no-reputation column on the chart's own y axis, jittered to hover", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
-    expect(section).toContain("No reputation yet");
-    // The lane is its own svg with no x ticks: its x carries no meaning.
-    const lane = section.slice(section.indexOf("strip-lane"));
-    expect(lane.match(/data-x-tick/g)).toBeNull();
-    // Lane dots keep the mode layers and the division shapes, spread
-    // across the width so they can be hovered. The single fixture strip
-    // dot sits mid-lane (PAD_LEFT + PLOT_WIDTH / 2 = 274).
-    expect(lane).toContain('data-dot-layer="opportunities"');
-    expect(lane).toContain('data-dot-layer="points"');
-    expect(lane).toContain("dot-women");
-    expect(lane).toContain('cx="274"');
+    expect(section).toContain("no reputation yet");
+    // A dashed divider separates the gutter from the ranked plot.
+    expect(section).toContain("data-strip-divider");
+    // The single fixture strip dot sits inside the gutter, past the
+    // ranked plot (x > PAD_LEFT + PLOT_WIDTH = 494), not below the chart.
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
+    const stripCx = [...mainChart.matchAll(/cx="([\d.]+)"/g)].map((match) => Number(match[1]));
+    expect(stripCx.some((cx) => cx > 494)).toBe(true);
+    // With more strip dots the slots spread across the gutter (64 wide
+    // starting at 510): distinct x positions, never one stacked pile.
+    // The strip dot keeps both mode layers and the division shapes.
+    expect(mainChart).toContain('data-dot-layer="opportunities"');
+    expect(mainChart).toContain('data-dot-layer="points"');
+    expect(mainChart).toContain("dot-women");
+  });
+
+  it("moves the band rate onto a hover title instead of printed labels", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    const steps = section.slice(section.indexOf("band-step"));
+    // No printed rate numbers on the lines.
+    expect(steps).not.toMatch(/<text[^>]*>\d+\.\d+<\/text>/);
+    // The hover describes the band: division, range, rate, player count.
+    expect(steps).toContain("Open · reputation 20-40 ·");
+    expect(steps).toContain("targets per 100 opportunities ·");
+    expect(steps).toContain("player");
   });
 
   it("carries both rate modes with a toggle and swaps the y axis with the dots", () => {
@@ -338,9 +352,9 @@ describe("renderTargetingPage", () => {
     expect(section).toContain("no reputation yet");
   });
 
-  it("reserves a labelled strip column for unranked players", () => {
+  it("reserves a labelled gutter for unranked players", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
-    expect(section).toContain("No reputation yet");
+    expect(section).toContain("no reputation yet");
   });
 
   it("discloses the strip count in the data-quality table", () => {
