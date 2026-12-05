@@ -110,7 +110,8 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .strip-bg { fill: var(--wash); }
 .strip-divider { stroke: var(--line); }
 .strip-label { fill: var(--muted); font-style: italic; }
-.parity-line path { stroke: #5d5d59; opacity: 0.55; }
+.parity-line .parity-rule { stroke: #5d5d59; opacity: 0.55; }
+.parity-line path:not(.parity-rule) { stroke: transparent; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */

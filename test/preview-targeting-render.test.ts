@@ -385,14 +385,17 @@ describe("renderTargetingPage", () => {
     expect(section).toContain('class="dot-unknown"');
   });
 
-  it("puts sample counts and both rates in every dot's hover title", () => {
+  it("keeps each dot's hover short: name, percentile, and the two rates", () => {
     const section = html.slice(html.indexOf("Does reputation predict targeting?"));
-    expect(section).toContain("P010 · Open");
-    expect(section).toContain("30 targets / 200 opportunities");
-    expect(section).toContain("67 points");
-    expect(section).toContain("12.5th percentile");
+    // The per-player counts live in the tables; the hover stays light.
+    expect(section).toContain("P010 · 12.5th percentile · 15 per 100 opportunities · 45 per 100 points");
+    // No dot title carries sample counts (the band lines' hovers do,
+    // since band rates exist nowhere else on the page).
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
+    const dotLayers = mainChart.slice(mainChart.indexOf('data-dot-layer="opportunities"'));
+    expect(dotLayers).not.toContain("targets /");
     // A strip dot says so instead of a percentile.
-    expect(section).toContain("no reputation yet");
+    expect(dotLayers).toContain("U003 · no reputation yet · 5 per 100 opportunities · 4 per 100 points");
   });
 
   it("reserves a labelled gutter for unranked players", () => {

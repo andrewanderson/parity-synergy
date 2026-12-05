@@ -68,11 +68,9 @@ function yFor(mode: RateMode, value: number): number {
 
 function marker(dot: ScatterDot, cx: number, cy: number): string {
   const title = `<title>${escapeXml(
-    `${dot.pseudonym} · ${divisionWord(dot.division)}` +
+    `${dot.pseudonym} · ${dot.reputation === null ? "no reputation yet" : `${decimal(dot.reputation, 1)}${ordinalSuffix(dot.reputation)} percentile`}` +
       `${dot.perOpp.per100 === null ? "" : ` · ${decimal(dot.perOpp.per100, 1)} per 100 opportunities`}` +
-      `${dot.perPointPer100 === null ? "" : ` · ${decimal(dot.perPointPer100, 1)} per 100 points`}` +
-      ` · ${dot.perOpp.targets} targets / ${dot.perOpp.opportunities} opportunities / ${dot.pointsOnField} points` +
-      ` · reputation ${dot.reputation === null ? "no reputation yet" : `${decimal(dot.reputation, 1)}${ordinalSuffix(dot.reputation)} percentile`}`,
+      `${dot.perPointPer100 === null ? "" : ` · ${decimal(dot.perPointPer100, 1)} per 100 points`}`,
   )}</title>`;
   if (dot.division === "open") {
     return `<path class="dot-open" d="M ${cx} ${cy - 5.5} L ${cx + 5} ${cy + 4} L ${cx - 5} ${cy + 4} Z">${title}</path>`;
@@ -155,7 +153,7 @@ function parityLine(scatter: ReputationScatter, mode: RateMode): string {
   )}</title>`;
   const hidden = mode === "points" ? ' style="display:none"' : "";
   return `<g data-parity="${mode}" class="parity-line"${hidden}>` +
-    `<path d="M ${PAD_LEFT} ${y.toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${y.toFixed(1)}" stroke-width="1.5" stroke-dasharray="5 4">${title}</path>` +
+    `<path class="parity-rule" d="M ${PAD_LEFT} ${y.toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${y.toFixed(1)}" stroke-width="1.5" stroke-dasharray="5 4">${title}</path>` +
     `<path d="M ${PAD_LEFT} ${(y - 4).toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${(y - 4).toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${(y + 4).toFixed(1)} L ${PAD_LEFT} ${(y + 4).toFixed(1)} Z" stroke-width="10" stroke="transparent" fill="none" pointer-events="stroke">${title}</path>` +
     `</g>`;
 }
