@@ -45,31 +45,39 @@ function pearson(xs: number[], ys: number[]): number {
 }
 
 for (const mode of ["per 100 opportunities", "per 100 points on field"] as const) {
-  const bands: Array<{ rate: number; targets: number; denominator: number }> = [];
-  for (let band = 0; band < 5; band += 1) {
-    const members = dots.slice(
-      Math.floor((band * dots.length) / 5),
-      Math.floor(((band + 1) * dots.length) / 5),
-    );
-    const targets = members.reduce((sum, dot) => sum + dot.perOpp.targets, 0);
-    const denominator = members.reduce(
-      (sum, dot) => sum + (mode === "per 100 opportunities" ? dot.perOpp.opportunities : dot.pointsOnField),
-      0,
-    );
-    bands.push({ rate: denominator > 0 ? (targets / denominator) * 100 : Number.NaN, targets, denominator });
+  const denominatorOf = (dot: (typeof dots)[number]) =>
+    mode === "per 100 opportunities" ? dot.perOpp.opportunities : dot.pointsOnField;
+  console.log(`\n${mode}:`);
+  for (const division of ["open", "women"] as const) {
+    const members = dots.filter((dot) => dot.division === division);
+    const overallRate =
+      (members.reduce((sum, dot) => sum + dot.perOpp.targets, 0) /
+        members.reduce((sum, dot) => sum + denominatorOf(dot), 0)) * 100;
+    console.log(`  ${division} (${members.length} dots, overall ${overallRate.toFixed(1)}):`);
+    for (let band = 0; band < 5; band += 1) {
+      const lower = band * 20;
+      const upper = (band + 1) * 20;
+      const inBand = members.filter(
+        (dot) => dot.reputation !== null && dot.reputation >= lower && (band === 4 ? dot.reputation <= upper : dot.reputation < upper),
+      );
+      const targets = inBand.reduce((sum, dot) => sum + dot.perOpp.targets, 0);
+      const denominator = inBand.reduce((sum, dot) => sum + denominatorOf(dot), 0);
+      const rate = denominator > 0 ? (targets / denominator) * 100 : Number.NaN;
+      console.log(
+        `    band ${band} (${lower}-${upper}): ${inBand.length} dots, rate ${rate.toFixed(1)} (${targets} targets / ${denominator})`,
+      );
+    }
   }
   const rates = dots.map((dot) =>
     mode === "per 100 opportunities" ? dot.perOpp.per100 : dot.perPointPer100,
   );
   const pairs = dots.map((dot, i) => [dot.reputation!, rates[i]!] as const).filter(([, y]) => y !== null);
   const r = pearson(pairs.map(([x]) => x), pairs.map(([, y]) => y));
-  console.log(`\n${mode}:`);
-  bands.forEach((band, index) => {
-    console.log(
-      `  band ${index}: rate ${band.rate.toFixed(1)} (${band.targets} targets / ${band.denominator})`,
-    );
-  });
-  console.log(`  Pearson r over ${pairs.length} dots: ${r.toFixed(3)}`);
+  const parity = season.reputationScatter.parity;
+  console.log(
+    `  Pearson r over ${pairs.length} dots: ${r.toFixed(3)}` +
+      `; uniform-targeting line at ${(mode === "per 100 opportunities" ? parity.opportunities : parity.points)?.toFixed(1)}`,
+  );
 }
 
 db.close();

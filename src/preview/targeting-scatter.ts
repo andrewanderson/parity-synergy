@@ -94,16 +94,23 @@ const isDivision = (division: ScatterDot["division"]): division is Division =>
  * horizontal run across the band in the division's colour. The rate is
  * not printed on the chart: a transparent wide hit path over the run
  * carries a hover title with the band, the rate, and who contributed.
+ *
+ * Bands are reputation ranges shared by both divisions: a division's
+ * members of band 80-100 are exactly its own top quintile, because
+ * reputation ranks within the division.
  */
 function stepLayer(scatter: ReputationScatter, mode: RateMode, division: Division): string {
   const runs: string[] = [];
   for (let band = 0; band < 5; band += 1) {
-    const members = scatter.dots
-      .slice(
-        Math.floor((band * scatter.dots.length) / 5),
-        Math.floor(((band + 1) * scatter.dots.length) / 5),
-      )
-      .filter((dot) => dot.division === division);
+    const lower = band * 20;
+    const upper = (band + 1) * 20;
+    const members = scatter.dots.filter(
+      (dot) =>
+        dot.division === division &&
+        dot.reputation !== null &&
+        dot.reputation >= lower &&
+        (band === 4 ? dot.reputation <= upper : dot.reputation < upper),
+    );
     if (members.length === 0) continue;
     const targets = members.reduce((sum, dot) => sum + dot.perOpp.targets, 0);
     const denominator = members.reduce(
@@ -132,10 +139,34 @@ function stepLayer(scatter: ReputationScatter, mode: RateMode, division: Divisio
   return `<g class="band-step band-${division}" data-step-layer="${mode}"${hidden}>${runs.join("")}</g>`;
 }
 
+/**
+ * The uniform-targeting anchor for one mode: a faint dashed rule at the
+ * season's overall rate, the rate every dot would carry if every thrower
+ * picked uniformly among eligible receivers. It spans the ranked plot
+ * only and carries its meaning on hover, not as a printed label.
+ */
+function parityLine(scatter: ReputationScatter, mode: RateMode): string {
+  const value = scatter.parity[mode];
+  if (value === null || !Number.isFinite(value)) return "";
+  const y = Math.max(yFor(mode, value), PAD_TOP);
+  const title = `<title>${escapeXml(
+    `uniform targeting · ${decimal(value, 1)} targets per 100 ${denominatorWord(mode)} · ` +
+      `every eligible player equally likely`,
+  )}</title>`;
+  const hidden = mode === "points" ? ' style="display:none"' : "";
+  return `<g data-parity="${mode}" class="parity-line"${hidden}>` +
+    `<path d="M ${PAD_LEFT} ${y.toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${y.toFixed(1)}" stroke-width="1.5" stroke-dasharray="5 4">${title}</path>` +
+    `<path d="M ${PAD_LEFT} ${(y - 4).toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${(y - 4).toFixed(1)} L ${PAD_LEFT + PLOT_WIDTH} ${(y + 4).toFixed(1)} L ${PAD_LEFT} ${(y + 4).toFixed(1)} Z" stroke-width="10" stroke="transparent" fill="none" pointer-events="stroke">${title}</path>` +
+    `</g>`;
+}
+
 function dotMarks(scatter: ReputationScatter, mode: RateMode): string {
   const marks: string[] = [];
   for (const dot of scatter.dots) {
-    const cx = xFor(dot.reputation!);
+    // A ranked dot always has a reputation; skip rather than trust it,
+    // so malformed data degrades to a missing dot, not a NaN position.
+    if (dot.reputation === null) continue;
+    const cx = xFor(dot.reputation);
     const value = mode === "opportunities" ? dot.perOpp.per100 : dot.perPointPer100;
     if (value === null) continue;
     marks.push(marker(dot, cx, yFor(mode, value)));
@@ -222,6 +253,8 @@ export function renderReputationScatter(scatter: ReputationScatter, leagueId: nu
     <text data-y-label="points" x="${yLabelPositions.x}" y="${yLabelPositions.y}" text-anchor="middle" font-size="11" transform="rotate(-90 ${yLabelPositions.x} ${yLabelPositions.y})" style="display:none">targets per 100 points</text>
     ${yAxisLabels("opportunities")}
     ${yAxisLabels("points")}
+    ${parityLine(scatter, "opportunities")}
+    ${parityLine(scatter, "points")}
     ${stepLayer(scatter, "opportunities", "open")}
     ${stepLayer(scatter, "opportunities", "women")}
     ${stepLayer(scatter, "points", "open")}

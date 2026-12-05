@@ -17,6 +17,7 @@ const season: TargetingSeason = {
     { thrower: "women", receiver: "women", targets: 61, expected: 50 },
   ],
   reputationScatter: {
+    parity: { opportunities: 20, points: 62.5 },
     dots: [
       {
         canonicalKey: "k-open",
@@ -38,9 +39,9 @@ const season: TargetingSeason = {
       },
       {
         canonicalKey: "k-nodiv",
-        pseudonym: "U001",
+        pseudonym: "U002",
         division: null,
-        reputation: 50,
+        reputation: null,
         perOpp: { targets: 5, opportunities: 100, per100: 5 },
         perPointPer100: 7.5,
         pointsOnField: 67,
@@ -49,16 +50,25 @@ const season: TargetingSeason = {
     strip: [
       {
         canonicalKey: "k-new",
-        pseudonym: "U002",
+        pseudonym: "U003",
         division: "women",
         reputation: null,
         perOpp: { targets: 2, opportunities: 40, per100: 5 },
         perPointPer100: 4,
         pointsOnField: 50,
       },
+      {
+        canonicalKey: "k-unknown",
+        pseudonym: "U001",
+        division: null,
+        reputation: null,
+        perOpp: { targets: 1, opportunities: 10, per100: 10 },
+        perPointPer100: 10,
+        pointsOnField: 33,
+      },
     ],
   },
-  stripPlayers: 1,
+  stripPlayers: 2,
   teams: [
     {
       team: "T001",
@@ -306,7 +316,7 @@ describe("renderTargetingPage", () => {
     // No printed rate numbers on the lines.
     expect(steps).not.toMatch(/<text[^>]*>\d+\.\d+<\/text>/);
     // The hover describes the band: division, range, rate, player count.
-    expect(steps).toContain("Open · reputation 20-40 ·");
+    expect(steps).toContain("Open · reputation 0-20 ·");
     expect(steps).toContain("targets per 100 opportunities ·");
     expect(steps).toContain("player");
   });
@@ -316,6 +326,24 @@ describe("renderTargetingPage", () => {
     const lastStep = mainChart.lastIndexOf('class="band-step');
     const firstDots = mainChart.indexOf('data-dot-layer="opportunities"');
     expect(firstDots).toBeGreaterThan(lastStep);
+  });
+
+  it("draws a faint uniform-targeting rule per mode, toggle-wired", () => {
+    const section = html.slice(html.indexOf("Does reputation predict targeting?"));
+    const mainChart = section.slice(section.indexOf("<svg"), section.indexOf("</svg>"));
+    // One faint rule per mode, hidden with its mode, spanning the ranked
+    // plot only.
+    expect(mainChart.match(/data-parity="opportunities"/g)).toHaveLength(1);
+    expect(mainChart.match(/data-parity="points"/g)).toHaveLength(1);
+    const script = html.slice(html.indexOf("<script>"));
+    expect(script).toContain("data-parity");
+    // The rule's meaning lives on hover: uniform targeting, with the rate.
+    expect(mainChart).toContain("uniform targeting");
+    expect(mainChart).toContain("20 targets per 100 opportunities");
+    // The line stops at the ranked plot: no strip-gutter coverage.
+    const parity = mainChart.slice(mainChart.indexOf('data-parity="opportunities"'), mainChart.indexOf("</g>", mainChart.indexOf('data-parity="opportunities"')));
+    const xs = [...parity.matchAll(/x="([\d.]+)"/g)].map((match) => Number(match[1]));
+    for (const x of xs) expect(x).toBeLessThanOrEqual(494);
   });
 
   it("carries both rate modes with a toggle and swaps the y axis with the dots", () => {

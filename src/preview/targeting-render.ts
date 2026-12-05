@@ -110,6 +110,7 @@ details.dense summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .strip-bg { fill: var(--wash); }
 .strip-divider { stroke: var(--line); }
 .strip-label { fill: var(--muted); font-style: italic; }
+.parity-line path { stroke: #5d5d59; opacity: 0.55; }
 `;
 
 /** Every count uses the reader's locale digits, but never a decimal point. */
@@ -521,6 +522,9 @@ ${sections}
         });
         Array.prototype.slice.call(wrap.querySelectorAll("[data-y-tick]")).forEach(function (tick) {
           tick.style.display = tick.dataset.yTick === mode ? "" : "none";
+        });
+        Array.prototype.slice.call(wrap.querySelectorAll("[data-parity]")).forEach(function (line) {
+          line.style.display = line.dataset.parity === mode ? "" : "none";
         });
       });
     });

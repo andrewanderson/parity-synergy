@@ -1,4 +1,4 @@
-import type { PlayerIdentityMap } from "parity-mcp/data/identity";
+import type { PlayerDivision, PlayerIdentityMap } from "parity-mcp/data/identity";
 import type { Db } from "../store/db.js";
 import { loadSeasonSkill } from "./season-skill.js";
 
@@ -47,6 +47,19 @@ export function reputationsForSeason(
   seasonLeagueId: number,
   identities: PlayerIdentityMap,
 ): Map<string, ReputationEntry> {
+  // A season ranks within a division, so every canonical key needs one:
+  // the overlay's division first, then the store's own players.division.
+  // A key with neither has no pool to rank in and gets no reputation.
+  const storeDivisions = new Map<string, PlayerDivision>();
+  for (const row of db
+    .prepare("SELECT name_key, division FROM players")
+    .all() as Array<{ name_key: string; division: string | null }>) {
+    if (row.division !== "open" && row.division !== "women") continue;
+    if (!storeDivisions.has(row.name_key)) storeDivisions.set(row.name_key, row.division);
+  }
+  const divisionOf = (key: string): PlayerDivision | null =>
+    identities.get(key)?.division ?? storeDivisions.get(key) ?? null;
+
   const rows = loadSeasonSkill(db).filter((row) => row.leagueId < seasonLeagueId);
   // The window is the three calendar seasons before the one shown: a
   // league older than that contributes nothing even when it is the only
@@ -76,22 +89,33 @@ export function reputationsForSeason(
       current.weighted += row.salaryPerPoint * row.points;
       aggregates.set(key, current);
     }
-    // Midpoint rank among ties, ascending by salary per point (the same
-    // tie rule the store's own percentile code uses).
-    const ranked = [...aggregates.entries()].sort(
-      (a, b) => a[1].weighted / a[1].points - b[1].weighted / b[1].points || a[0].localeCompare(b[0]),
-    );
-    for (let index = 0; index < ranked.length; ) {
-      let end = index + 1;
-      while (end < ranked.length && ranked[end]![1].weighted / ranked[end]![1].points === ranked[index]![1].weighted / ranked[index]![1].points) end += 1;
-      const pct = ((index + (end - index - 1) / 2 + 0.5) / ranked.length) * 100;
-      for (let member = index; member < end; member += 1) {
-        const [key, aggregate] = ranked[member]!;
-        const list = seasonsByCanonical.get(key) ?? [];
-        list.push({ pct, points: aggregate.points, weight });
-        seasonsByCanonical.set(key, list);
+    // Rank within the canonical key's own division, so a band on the
+    // chart always compares players of the same category (the reader's
+    // apples-and-oranges ruling). Midpoint rank among ties, ascending by
+    // salary per point (the same tie rule the store's own percentile
+    // code uses).
+    const byDivision = new Map<PlayerDivision, Array<[string, Aggregate]>>();
+    for (const [key, aggregate] of aggregates) {
+      const division = divisionOf(key);
+      if (division === null) continue;
+      const list = byDivision.get(division) ?? [];
+      list.push([key, aggregate]);
+      byDivision.set(division, list);
+    }
+    for (const ranked of byDivision.values()) {
+      ranked.sort((a, b) => a[1].weighted / a[1].points - b[1].weighted / b[1].points || a[0].localeCompare(b[0]));
+      for (let index = 0; index < ranked.length; ) {
+        let end = index + 1;
+        while (end < ranked.length && ranked[end]![1].weighted / ranked[end]![1].points === ranked[index]![1].weighted / ranked[index]![1].points) end += 1;
+        const pct = ((index + (end - index - 1) / 2 + 0.5) / ranked.length) * 100;
+        for (let member = index; member < end; member += 1) {
+          const [key, aggregate] = ranked[member]!;
+          const list = seasonsByCanonical.get(key) ?? [];
+          list.push({ pct, points: aggregate.points, weight });
+          seasonsByCanonical.set(key, list);
+        }
+        index = end;
       }
-      index = end;
     }
   }
 

@@ -65,6 +65,13 @@ export type ReputationScatter = {
   dots: ReputationDot[];
   /** Active players failing a floor: no rankable reputation or under 20 points on field. */
   strip: ReputationDot[];
+  /**
+   * The uniform-targeting anchor per rate mode: if every thrower picked
+   * uniformly among eligible receivers, every dot would sit here. The
+   * overall recorded rate is exactly that expectation, because every
+   * target creates one opportunity per other eligible player.
+   */
+  parity: { opportunities: number | null; points: number | null };
 };
 
 export type TargetingSeason = {
@@ -660,7 +667,17 @@ function buildReputationScatter(
   }
   dots.sort((a, b) => a.reputation! - b.reputation! || a.canonicalKey.localeCompare(b.canonicalKey));
   strip.sort((a, b) => a.canonicalKey.localeCompare(b.canonicalKey));
-  return { scatter: { dots, strip }, stripCount: strip.length };
+  // The uniform-targeting anchor: every recorded target creates one
+  // opportunity per other eligible player, so the overall rate is what
+  // every dot would carry if pickers chose uniformly. Per point on
+  // field, the same expectation over the active players' points.
+  const totalOpportunities = [...receivers.values()].reduce((sum, accumulator) => sum + accumulator.opportunities, 0);
+  const totalPoints = [...onField.values()].reduce((sum, points) => sum + points, 0);
+  const parity = {
+    opportunities: totalOpportunities > 0 ? (events.length / totalOpportunities) * 100 : null,
+    points: totalPoints > 0 ? (events.length / totalPoints) * 100 : null,
+  };
+  return { scatter: { dots, strip, parity }, stripCount: strip.length };
 }
 
 /**

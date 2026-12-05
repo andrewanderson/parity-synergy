@@ -581,9 +581,13 @@ describe("buildTargetingSeason", () => {
     const db = scatterStore();
     const identities = identityMap(SCATTER_DIVISIONS);
     const season = buildTargetingSeason(db, 10, targetFacts(db, identities), identities);
-    expect(season.reputationScatter.dots).toHaveLength(3);
-    expect(season.reputationScatter.strip).toHaveLength(2);
-    expect(season.stripPlayers).toBe(2);
+    // Two ranked dots: Vet (open) and WomanVet (women). NoDiv has no
+    // division, so with within-division ranking it has no reputation and
+    // rides the strip; NoHistory has no rows; Thin has rows but fails
+    // the 20-points-on-field floor.
+    expect(season.reputationScatter.dots.map((dot) => dot.canonicalKey)).toEqual(["womanvet", "vet"]);
+    expect(season.reputationScatter.strip.map((dot) => dot.canonicalKey)).toEqual(["nodiv", "nohistory", "thin"]);
+    expect(season.stripPlayers).toBe(3);
     const byKey = new Map(season.reputationScatter.dots.map((dot) => [dot.canonicalKey, dot]));
     const vet = byKey.get("vet")!;
     // Ten targets over ten eligible events (the other ten they threw).
@@ -591,23 +595,25 @@ describe("buildTargetingSeason", () => {
     // Ten targets over twenty points on the field.
     expect(vet.perPointPer100).toBe(50);
     expect(vet.pointsOnField).toBe(20);
-    expect(vet.reputation).toBeCloseTo(90, 6);
+    // Within the open pool of league 9 (vet 3000, thin 1500), Vet is 75.
+    expect(vet.reputation).toBeCloseTo(75, 6);
     expect(vet.division).toBe("open");
-    const noDiv = byKey.get("nodiv")!;
-    expect(noDiv.division).toBeNull();
-    expect(noDiv.reputation).toBeCloseTo(70, 6);
-    expect(noDiv.perOpp!.per100).toBe(0);
+    const womanVet = byKey.get("womanvet")!;
+    // The whole women pool of league 9, so the midpoint: 50.
+    expect(womanVet.reputation).toBeCloseTo(50, 6);
     // Ranked dots are in reputation order.
     const percentiles = season.reputationScatter.dots.map((dot) => dot.reputation);
     expect([...percentiles].sort((a, b) => a! - b!)).toEqual(percentiles);
-    // The strip holds the thin-season player and the no-history player,
-    // and neither strip dot carries a percentile even when history
-    // exists (thin's league-9 rows do).
-    const stripKeys = season.reputationScatter.strip.map((dot) => dot.canonicalKey);
-    expect(stripKeys).toEqual(["nohistory", "thin"]);
+    // No strip dot carries a percentile, even Thin with its league-9
+    // rows: the strip never ranks.
     for (const dot of season.reputationScatter.strip) {
       expect(dot.reputation).toBeNull();
     }
+    // The uniform-targeting anchor: 20 targets over 65 opportunities
+    // (Vet 10 + WomanVet 10 + NoDiv 20 + NoHistory 20 + Thin 5), and 20
+    // targets over 85 points on the field.
+    expect(season.reputationScatter.parity.opportunities).toBeCloseTo((20 / 65) * 100, 6);
+    expect(season.reputationScatter.parity.points).toBeCloseTo((20 / 85) * 100, 6);
     db.close();
   });
 
