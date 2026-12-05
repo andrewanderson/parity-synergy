@@ -411,12 +411,13 @@ function seasonSection(season: TargetingSeason): string {
     ${table(["Check", "Count"], qualityRows)}
     <h3>Does reputation predict targeting?</h3>
     <p class="muted">Each dot is one player this season. The x position is their reputation: the
-    recency-weighted percentile of salary per point over the three seasons before this one (nothing
-    from this season). Players with no rankable history, or under 20 points on the field, sit in the
+    recency-weighted percentile of salary per point over that player's own three most recent
+    seasons before this one, however old they are (nothing from this season). Players with no
+    history at all, or under 20 points on the field, sit in the
     column at the right instead of a fake middle position. In each reputation band a dashed measure
     line per division shows that band's combined rate for Open players and for Women players, in
     the division's colour (Open triangles, Women circles, grey circles for an unknown division).
-    Hover a line for its band, rate, and player count; hover any dot for both rates and samples.</p>
+    Hover a line for its band, rate, and player count; hover any dot for both rates.</p>
     ${renderReputationScatter(season.reputationScatter, season.leagueId)}
   </section>`;
 }
@@ -454,9 +455,10 @@ export function renderTargetingPage(data: TargetingData & { generatedAt: string 
   <p class="lede muted">This report measures recorded targets, not every intended throw. Throwaways have no
   recorded receiver, so they are excluded. Rates are targets per 100 opportunities, where every other
   eligible player on the thrower's line gets one opportunity. Reputation is the recency-weighted
-  percentile of salary per point over the three seasons before the one shown, each season's
-  percentile ranked across all players active in that season (one shared axis, so Open and Women
-  dots sit on the same scale); it never uses the season being shown.</p>
+  percentile of salary per point over that player's own three most recent seasons before the one
+  shown (the season immediately before counts most, anything older counts least; one or two seasons
+  are enough), each season's percentile ranked within the player's own division among that
+  season's active identities; it never uses the season being shown.</p>
   <p class="small muted">Generated ${escapeXml(data.generatedAt)}. These are the recorded facts of
   each season as played; sample sizes are printed beside every rate.
   Rows marked small sample have fewer than 20 throws or opportunities.</p>

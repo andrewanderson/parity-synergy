@@ -13,16 +13,21 @@ export type ReputationEntry = {
 };
 
 /**
- * The hard window: the last three seasons before the one shown, weighted
- * 3/6, 2/6, 1/6 newest to oldest. Anything older contributes nothing, so
- * a player whose every season is outside the window has no reputation.
- * Recent memory, not career archive (design: "Decisions made with the
- * reader", 2026-12-04).
+ * The recency weights by calendar distance from the season shown: the
+ * season immediately before counts 3, two back 2, three back 1, and any
+ * older season keeps the smallest weight rather than vanishing (the
+ * reader's ruling, 2026-12-04: a returning player's history must rank
+ * them, not erase them).
  */
 const WINDOW_SIZE = 3;
 const WINDOW_WEIGHTS = [3 / 6, 2 / 6, 1 / 6];
+const OLDEST_WEIGHT = 1 / 6;
+const weightFor = (seasonLeagueId: number, leagueId: number): number => {
+  const distance = seasonLeagueId - leagueId;
+  return distance <= WINDOW_SIZE ? WINDOW_WEIGHTS[distance - 1]! : OLDEST_WEIGHT;
+};
 
-/** The smallest history the measure ranks: unweighted points in the window. */
+/** The smallest history the measure ranks: unweighted points across the seasons used. */
 export const REPUTATION_MIN_POINTS = 20;
 
 /** The canonical key an overlay gives a raw key, or the raw key itself. */
@@ -33,14 +38,17 @@ function canonicalKeyFor(nameKey: string, identities: PlayerIdentityMap): string
 /**
  * Reputation percentiles for one season panel.
  *
- * Per-season skill comes from `season_skill`: within each window season,
- * raw keys aggregate to their canonical identity (points summed, salary
- * per point re-averaged weighted by points), then midpoint-ranked by
- * salary per point among that season's identities. The reputation is the
- * weight-average of the player's own seasons' percentiles; a season the
- * player missed contributes nothing, and the weights renormalize over
- * the seasons they do have. Nothing from the season being shown or
- * later, so the panel's own targets cannot inflate its x-axis.
+ * Per-season skill comes from `season_skill`: within each season with
+ * rows, raw keys aggregate to their canonical identity (points summed,
+ * salary per point re-averaged weighted by points), then
+ * midpoint-ranked by salary per point within the identity's own
+ * division. A player's reputation is the weight-average of their own
+ * three most recent seasons' percentiles (however old they are: the
+ * reader's ruling that a returning player's history must rank them, not
+ * erase them), each weighted by calendar distance from the season shown
+ * and renormalized over the seasons actually used, one or two being
+ * enough. Nothing from the season being shown or later, so the panel's
+ * own targets cannot inflate its x-axis.
  */
 export function reputationsForSeason(
   db: Db,
@@ -61,22 +69,16 @@ export function reputationsForSeason(
     identities.get(key)?.division ?? storeDivisions.get(key) ?? null;
 
   const rows = loadSeasonSkill(db).filter((row) => row.leagueId < seasonLeagueId);
-  // The window is the three calendar seasons before the one shown: a
-  // league older than that contributes nothing even when it is the only
-  // one with rows, so a multi-season absence has no reputation.
-  const windowLeagues = [...new Set(rows.map((row) => row.leagueId))]
-    .filter((leagueId) => seasonLeagueId - WINDOW_SIZE <= leagueId)
-    .sort((a, b) => b - a)
-    .slice(0, WINDOW_SIZE);
-  if (windowLeagues.length === 0) return new Map();
+  if (rows.length === 0) return new Map();
 
-  type PerSeason = { pct: number; points: number; weight: number };
+  // Every league before the one shown can contribute, because a player
+  // with no recent seasons falls back to their own older ones. Rank each
+  // league's pool once; players pick their own most recent three.
+  const leagues = [...new Set(rows.map((row) => row.leagueId))].sort((a, b) => b - a);
+
+  type PerSeason = { leagueId: number; pct: number; points: number };
   const seasonsByCanonical = new Map<string, PerSeason[]>();
-  for (const leagueId of windowLeagues) {
-    // The weight is the calendar season's, not the player's position in
-    // their own history: a player who sat out the middle season gets the
-    // oldest season's 1/6, not the middle one's 2/6.
-    const weight = WINDOW_WEIGHTS[seasonLeagueId - 1 - leagueId]!;
+  for (const leagueId of leagues) {
     // Aggregate the league's raw keys to canonical identities first, so
     // an alias split across two player rows ranks once.
     type Aggregate = { points: number; weighted: number };
@@ -111,7 +113,7 @@ export function reputationsForSeason(
         for (let member = index; member < end; member += 1) {
           const [key, aggregate] = ranked[member]!;
           const list = seasonsByCanonical.get(key) ?? [];
-          list.push({ pct, points: aggregate.points, weight });
+          list.push({ leagueId, pct, points: aggregate.points });
           seasonsByCanonical.set(key, list);
         }
         index = end;
@@ -121,19 +123,22 @@ export function reputationsForSeason(
 
   const result = new Map<string, ReputationEntry>();
   for (const [key, seasons] of seasonsByCanonical) {
-    const points = seasons.reduce((sum, season) => sum + season.points, 0);
+    // The player's own three most recent seasons, however old they are;
+    // each carries its calendar weight (3, 2, then 1 for anything older),
+    // so a short or gapped history renormalizes over what it has.
+    const used = seasons.sort((a, b) => b.leagueId - a.leagueId).slice(0, WINDOW_SIZE);
+    const points = used.reduce((sum, season) => sum + season.points, 0);
     if (points < REPUTATION_MIN_POINTS) continue;
-    // Each season carries its own calendar weight, so a short or gapped
-    // history renormalizes over the weights it actually has.
     let weighted = 0;
     let weight = 0;
-    for (const season of seasons) {
-      weighted += season.pct * season.weight;
-      weight += season.weight;
+    for (const season of used) {
+      const seasonWeight = weightFor(seasonLeagueId, season.leagueId);
+      weighted += season.pct * seasonWeight;
+      weight += seasonWeight;
     }
     result.set(key, {
       percentile: weighted / weight,
-      seasons: seasons.length,
+      seasons: used.length,
       points,
     });
   }
